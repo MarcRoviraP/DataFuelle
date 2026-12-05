@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { handler } from './gemini-advice';
+import { handler } from '../netlify/functions/gemini-advice';
 
 describe('gemini-advice Netlify Function', () => {
   const originalKey = process.env.GEMINI_API_KEY;
