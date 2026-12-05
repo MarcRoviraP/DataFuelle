@@ -61,7 +61,7 @@ export const LightweightChart: React.FC<LightweightChartProps> = ({
       rightPriceScale: {
         borderVisible: false,
         scaleMargins: {
-          top: 0.2,
+          top: 0.25,
           bottom: 0.2,
         },
       },
@@ -99,17 +99,23 @@ export const LightweightChart: React.FC<LightweightChartProps> = ({
     chartRef.current = chart
     seriesRef.current = series
 
-    // Handle responsiveness
+    // Handle responsiveness (rAF avoids ResizeObserver loop warning)
+    let resizeRaf: number | null = null
     const resizeObserver = new ResizeObserver(entries => {
       if (entries.length === 0 || !chartRef.current) return
       const { width } = entries[0].contentRect
-      chartRef.current.applyOptions({ width })
-      chartRef.current.timeScale().fitContent()
+      if (resizeRaf !== null) cancelAnimationFrame(resizeRaf)
+      resizeRaf = requestAnimationFrame(() => {
+        if (!chartRef.current) return
+        chartRef.current.applyOptions({ width })
+        chartRef.current.timeScale().fitContent()
+      })
     })
 
     resizeObserver.observe(chartContainerRef.current)
 
     return () => {
+      if (resizeRaf !== null) cancelAnimationFrame(resizeRaf)
       resizeObserver.disconnect()
       chart.remove()
       chartRef.current = null

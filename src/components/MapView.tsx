@@ -307,8 +307,9 @@ const MarkerOpener = ({
 
 const LocateMeButton = () => {
   const map = useMap()
-  const { currentLocation, setCurrentLocation } = useAppStore()
+  const { setCurrentLocation } = useAppStore()
   const buttonRef = useRef<HTMLDivElement>(null)
+  const [isLocating, setIsLocating] = useState(false)
 
   useLayoutEffect(() => {
     if (buttonRef.current) {
@@ -320,32 +321,62 @@ const LocateMeButton = () => {
   const handleLocate = (e: React.MouseEvent) => {
     e.stopPropagation()
     e.preventDefault()
-    
-    if (currentLocation) {
-      map.setView([currentLocation.lat, currentLocation.lon], 15)
-    } else if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition((pos) => {
+
+    if (isLocating) return
+    if (!navigator.geolocation) {
+      alert('Tu navegador no soporta geolocalización.')
+      return
+    }
+
+    setIsLocating(true)
+    useAppStore.getState().setIsLoading(true)
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
         const { latitude, longitude } = pos.coords
         setCurrentLocation(latitude, longitude)
-        map.setView([latitude, longitude], 15)
-      })
-    }
+        map.setView([latitude, longitude], Math.max(map.getZoom(), 14), { animate: true })
+        useAppStore.getState().fetchStations()
+        setIsLocating(false)
+      },
+      (error) => {
+        setIsLocating(false)
+        useAppStore.getState().setIsLoading(false)
+        let message = 'No se pudo obtener tu ubicación.'
+        if (error.code === error.PERMISSION_DENIED) {
+          message = 'Se denegó el acceso a la ubicación. Cambia los permisos de tu navegador.'
+        } else if (error.code === error.POSITION_UNAVAILABLE) {
+          message = 'La información de ubicación no está disponible.'
+        } else if (error.code === error.TIMEOUT) {
+          message = 'Se agotó el tiempo de espera para obtener la ubicación.'
+        }
+        alert(message)
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    )
   }
 
   return (
     <div 
       ref={buttonRef}
       className="leaflet-bottom leaflet-right" 
-      style={{ marginBottom: '30px', pointerEvents: 'auto', zIndex: 1000 }}
+      style={{ marginBottom: '26px', marginRight: '6px', pointerEvents: 'auto', zIndex: 1000 }}
     >
       <div className="leaflet-control">
         <button
+          type="button"
           onClick={handleLocate}
-          className="bg-white hover:bg-slate-50 text-blue-600 rounded-xl shadow-2xl border-2 border-white transition-all active:scale-90 flex items-center justify-center group/btn"
-          title="Mi ubicación"
-          style={{ width: '40px', height: '40px' }}
+          disabled={isLocating}
+          aria-label="Usar mi ubicación"
+          className="bg-white hover:bg-slate-50 text-blue-600 rounded-xl shadow-2xl border-2 border-white transition-all active:scale-90 flex items-center justify-center group/btn disabled:opacity-75"
+          title="Usar mi ubicación"
+          style={{ width: '44px', height: '44px' }}
         >
-          <LocateFixed size={20} className="group-hover/btn:scale-110 transition-transform" />
+          {isLocating ? (
+            <span className="w-5 h-5 border-2 border-blue-200 border-t-blue-600 rounded-full animate-spin block" />
+          ) : (
+            <LocateFixed size={20} className="group-hover/btn:scale-110 transition-transform" />
+          )}
         </button>
       </div>
     </div>
@@ -764,10 +795,13 @@ export const MapView = () => {
             <Popup 
               position={[station.latitud, station.longitud]} 
               eventHandlers={{ remove: () => useAppStore.getState().setSelectedStationId(null) }} 
-              minWidth={200}
-              autoPan={false}
+              minWidth={220}
+              maxWidth={270}
+              autoPan={true}
+              autoPanPaddingTopLeft={[16, 80]}
+              autoPanPaddingBottomRight={[16, 24]}
             >
-                <div style={{ padding: '4px 2px', minWidth: 200 }}>
+                <div style={{ padding: '2px', minWidth: 200, maxHeight: 'min(46dvh, 340px)', overflowY: 'auto' }}>
                   <div style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -775,7 +809,8 @@ export const MapView = () => {
                     borderBottom: '1px solid #e2e8f0',
                     paddingBottom: 6,
                     marginBottom: 8,
-                    gap: 8
+                    paddingRight: 32,
+                    gap: 6
                   }}>
                     <h4 style={{
                       fontWeight: 600, fontSize: 13, color: '#0f172a',
@@ -788,6 +823,8 @@ export const MapView = () => {
                       {station.nombreEstacion}
                     </h4>
                     <button
+                      type="button"
+                      aria-label={favoriteStationIds.includes(station.idEstacion) ? "Quitar de favoritos" : "Guardar en favoritos"}
                       onClick={(e) => {
                         e.stopPropagation()
                         useAppStore.getState().toggleFavorite(station.idEstacion)
@@ -796,7 +833,10 @@ export const MapView = () => {
                         background: 'transparent',
                         border: 'none',
                         cursor: 'pointer',
-                        padding: 2,
+                        minWidth: 44,
+                        minHeight: 44,
+                        padding: 10,
+                        flexShrink: 0,
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
@@ -928,11 +968,12 @@ export const MapView = () => {
                       justifyContent: 'center',
                       gap: 8,
                       width: '100%',
-                      padding: '10px',
+                      minHeight: 44,
+                      padding: '10px 12px',
                       background: '#2563eb',
                       color: 'white',
                       border: 'none',
-                      borderRadius: 8,
+                      borderRadius: 10,
                       fontSize: 12,
                       fontWeight: 800,
                       cursor: 'pointer',
@@ -953,19 +994,22 @@ export const MapView = () => {
                       justifyContent: 'center',
                       gap: 6,
                       width: '100%',
+                      minHeight: 44,
                       marginTop: 6,
-                      padding: '6px',
+                      padding: '8px 10px',
                       background: 'transparent',
-                      color: '#64748b',
-                      fontSize: 11,
+                      color: '#475569',
+                      fontSize: 12,
                       fontWeight: 600,
                       textDecoration: 'none',
+                      borderRadius: 10,
                     }}
                   >
                     ↗️ Abrir en Google Maps externo
                   </a>
 
                   <button
+                    type="button"
                     onClick={() => {
                       const store = useAppStore.getState()
                       store.setViewMode('list')
@@ -976,12 +1020,13 @@ export const MapView = () => {
                       justifyContent: 'center',
                       gap: 6,
                       width: '100%',
+                      minHeight: 44,
                       marginTop: 6,
-                      padding: '8px',
+                      padding: '10px 12px',
                       background: '#f1f5f9',
                       color: '#2563eb',
                       border: '2px solid #e2e8f0',
-                      borderRadius: 8,
+                      borderRadius: 10,
                       fontSize: 12,
                       fontWeight: 700,
                       cursor: 'pointer',
@@ -998,7 +1043,7 @@ export const MapView = () => {
 
       {routeCoordinates && routeInfo && (
         <div 
-          className="absolute top-4 left-4 z-[999] bg-slate-900/90 backdrop-blur-xl border border-slate-700/50 rounded-2xl p-4 shadow-2xl text-white flex flex-col gap-3 min-w-[240px] animate-fade-in"
+          className="absolute top-20 left-4 right-4 sm:right-auto lg:top-4 z-[999] bg-slate-900/90 backdrop-blur-xl border border-slate-700/50 rounded-2xl p-4 shadow-2xl text-white flex flex-col gap-3 sm:min-w-[240px] animate-fade-in"
           style={{ pointerEvents: 'auto' }}
         >
           <div className="flex justify-between items-start gap-4">
@@ -1007,8 +1052,10 @@ export const MapView = () => {
               <h3 className="font-extrabold text-base text-slate-100 mt-0.5">Cómo llegar</h3>
             </div>
             <button 
+              type="button"
               onClick={clearRoute}
-              className="text-slate-400 hover:text-white bg-slate-800/80 hover:bg-slate-800 p-1.5 rounded-lg border border-slate-700/50 transition-colors cursor-pointer"
+              aria-label="Cerrar ruta"
+              className="w-10 h-10 flex items-center justify-center text-slate-400 hover:text-white bg-slate-800/80 hover:bg-slate-800 rounded-lg border border-slate-700/50 transition-colors cursor-pointer"
               title="Cerrar ruta"
             >
               <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">

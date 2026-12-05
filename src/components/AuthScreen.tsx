@@ -78,8 +78,10 @@ export const AuthScreen: React.FC = () => {
         </div>
 
         <button 
+          type="button"
           onClick={() => setIsAuthScreenOpen(false)}
-          className="absolute top-6 right-6 md:top-8 md:right-8 p-3 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-2xl transition-all active:scale-95 z-10"
+          aria-label="Cerrar pantalla de acceso"
+          className="absolute top-4 right-4 md:top-8 md:right-8 w-12 h-12 flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-2xl transition-all active:scale-95 z-10"
         >
           <X size={24} />
         </button>

@@ -1,8 +1,9 @@
-import { useState, useRef, useMemo, useEffect } from 'react'
+import { useState, useRef, useMemo, useEffect, lazy, Suspense } from 'react'
 import { useAppStore } from '../store/useAppStore'
 import { fetchSuggestions, geocodeAddress } from '../utils/geo'
 import { Search, MapPin, Fuel, Navigation, History, Filter, X, Tag, LogIn, LogOut, Zap, ArrowUpDown, Car } from 'lucide-react'
-import { Garage } from './Garage'
+
+const Garage = lazy(() => import('./Garage').then((m) => ({ default: m.Garage })))
 const RADIUS_STEPS = [
   ...Array.from({ length: 50 }, (_, i) => i + 1),
   100, 200, 300, 400, 500, 750, 1000, 1250, 1500, 2000
@@ -135,24 +136,6 @@ export const Sidebar = () => {
     }
   }
 
-  const handleGeoLocation = () => {
-    useAppStore.getState().setIsLoading(true)
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        setCurrentLocation(position.coords.latitude, position.coords.longitude)
-        useAppStore.getState().fetchStations()
-      },
-      (error) => {
-        useAppStore.getState().setIsLoading(false)
-        let message = 'No se pudo obtener tu ubicación.'
-        if (error.code === error.PERMISSION_DENIED) message = 'Se denegó el acceso a la ubicación. Cambia los permisos de tu navegador.'
-        if (error.code === error.POSITION_UNAVAILABLE) message = 'La información de ubicación no está disponible.'
-        if (error.code === error.TIMEOUT) message = 'Se agotó el tiempo de espera para obtener la ubicación.'
-        alert(message)
-      }
-    )
-  }
-
   const handleFuelChange = async (id: number) => {
     setSelectedFuelTypeId(id)
     if (stations.length > 0 && currentLocation) {
@@ -176,37 +159,39 @@ export const Sidebar = () => {
 
   return (
     <>
-      <aside className="w-[300px] md:w-[380px] max-w-[90vw] h-full bg-white flex flex-col shadow-2xl z-20 overflow-hidden custom-scrollbar">
+      <aside className="w-full lg:w-[360px] h-full bg-white flex flex-col shadow-2xl z-20 overflow-hidden custom-scrollbar">
       {/* Integrated Header: Identity + Auth */}
-      <div className="p-6 pb-2 shrink-0 flex flex-col gap-4 animate-in fade-in duration-700">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 group cursor-pointer" onClick={() => window.location.reload()}>
-            <div className="bg-blue-600 p-1.5 rounded-xl shadow-lg shadow-blue-100">
-              <Fuel size={18} className="text-white" />
+      <div className="px-3 py-3 sm:p-6 sm:pb-2 shrink-0 flex flex-col gap-3 animate-in fade-in duration-700">
+        <div className="flex items-center justify-between gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 group cursor-pointer min-w-0" onClick={() => window.location.reload()}>
+            <div className="bg-blue-600 p-1.5 rounded-xl shadow-lg shadow-blue-100 shrink-0">
+              <Fuel size={16} className="text-white sm:w-[18px] sm:h-[18px]" />
             </div>
-            <span className="text-xl font-black text-slate-900 tracking-tighter">
+            <span className="text-base sm:text-xl font-black text-slate-900 tracking-tighter whitespace-nowrap">
               Data<span className="text-blue-600">Fuelle</span>
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
 
             {!user ? (
               <button
+                type="button"
                 onClick={() => useAppStore.getState().setIsAuthScreenOpen(true)}
-                className="text-sm font-black text-slate-900 hover:text-blue-600 transition-colors flex items-center gap-1.5"
+                className="min-h-[44px] min-w-[44px] px-2 sm:px-3 rounded-xl text-xs sm:text-sm font-black text-slate-900 hover:text-blue-600 hover:bg-blue-50 transition-colors flex items-center justify-center gap-1 sm:gap-1.5"
               >
                 <LogIn size={16} />
                 <span>Entrar</span>
               </button>
             ) : (
-              <div className="flex items-center gap-2 group">
-                <div className="w-8 h-8 bg-blue-600 text-white rounded-full flex items-center justify-center font-bold text-xs ring-2 ring-white shadow-md">
+              <div className="flex items-center gap-1.5 sm:gap-2 group">
+                <div className="w-7 h-7 sm:w-8 sm:h-8 bg-blue-600 text-white rounded-full flex items-center justify-center font-bold text-xs ring-2 ring-white shadow-md">
                   {user.email?.[0].toUpperCase()}
                 </div>
                 <button
+                  type="button"
                   onClick={() => signOut()}
-                  className="flex items-center gap-2 px-3 py-2 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded-xl border border-slate-100 hover:border-red-100 transition-all duration-200 cursor-pointer group"
+                  className="min-h-[44px] flex items-center gap-1 sm:gap-2 px-2 sm:px-3 py-2 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded-xl border border-slate-100 hover:border-red-100 transition-all duration-200 cursor-pointer group"
                   title="Cerrar sesión"
                 >
                   <LogOut size={16} className="group-hover:translate-x-0.5 transition-transform" />
@@ -214,6 +199,15 @@ export const Sidebar = () => {
                 </button>
               </div>
             )}
+
+            <button
+              type="button"
+              onClick={() => setIsSidebarOpen(false)}
+              aria-label="Cerrar panel de filtros"
+              className="lg:hidden w-11 h-11 flex items-center justify-center bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition-all active:scale-95 shrink-0"
+            >
+              <X size={20} />
+            </button>
 
           </div>
         </div>
@@ -226,7 +220,7 @@ export const Sidebar = () => {
         <div className="h-[1px] w-full bg-slate-100" />
       </div>
 
-      <div className="flex-1 overflow-y-auto overflow-x-hidden p-6 space-y-8 scroll-smooth">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-6 space-y-6 sm:space-y-8 scroll-smooth">
         {/* Search & Location Section */}
         <section className="space-y-4">
           <div className="flex items-center gap-2 text-slate-800 font-bold px-1 border-l-4 border-blue-500">
@@ -235,14 +229,6 @@ export const Sidebar = () => {
           </div>
 
           <div className="flex flex-col gap-3 relative">
-            <button
-              onClick={handleGeoLocation}
-              className="flex items-center justify-center gap-2 w-full py-3 bg-blue-50 text-blue-700 font-bold rounded-xl border-2 border-dashed border-blue-200 hover:bg-blue-100 hover:border-blue-300 transition-all active:scale-[0.98] duration-200 group"
-            >
-              <MapPin size={18} className="group-hover:animate-bounce" />
-              Usar mi ubicación
-            </button>
-
             <form 
               onSubmit={(e) => { e.preventDefault(); handleSearch(); }}
               className="relative group focus-within:ring-2 focus-within:ring-blue-100 rounded-xl transition-all"
@@ -256,8 +242,9 @@ export const Sidebar = () => {
               </div>
               <input
                 type="text"
-                placeholder="Municipio o CP (Ej: Valencia)"
-                className="w-full pl-11 pr-12 py-3.5 bg-slate-50 border-2 border-slate-100 rounded-xl focus:outline-none focus:border-blue-500 focus:bg-white transition-all text-slate-700 placeholder:text-slate-400 font-semibold shadow-sm"
+                placeholder="Municipio o CP..."
+                aria-label="Buscar municipio o código postal"
+                className="w-full min-h-[48px] pl-11 pr-14 py-3 bg-slate-50 border-2 border-slate-100 rounded-xl focus:outline-none focus:border-blue-500 focus:bg-white transition-all text-sm text-slate-700 placeholder:text-slate-400 font-semibold shadow-sm"
                 value={searchQuery}
                 onChange={(e) => handleInputChange(e.target.value)}
                 onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
@@ -268,7 +255,8 @@ export const Sidebar = () => {
                 <button 
                   type="button"
                   onClick={() => handleInputChange('')}
-                  className="absolute right-12 top-1/2 -translate-y-1/2 p-2 text-slate-400 hover:text-slate-600 transition-colors"
+                  aria-label="Limpiar búsqueda"
+                  className="absolute right-12 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center text-slate-400 hover:text-slate-600 transition-colors"
                 >
                   <X size={16} />
                 </button>
@@ -276,7 +264,8 @@ export const Sidebar = () => {
 
               <button
                 type="submit"
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 active:scale-95 transition-all shadow-lg shadow-blue-200"
+                aria-label="Buscar ubicación"
+                className="absolute right-1 top-1/2 -translate-y-1/2 w-11 h-11 flex items-center justify-center bg-blue-600 text-white rounded-lg hover:bg-blue-700 active:scale-95 transition-all shadow-lg shadow-blue-200"
                 title="Buscar ubicación"
               >
                 <Search size={18} />
@@ -434,8 +423,9 @@ export const Sidebar = () => {
             ].map((type) => (
               <button
                 key={type.id}
+                type="button"
                 onClick={() => handleFuelChange(type.id)}
-                className={`py-2.5 px-3 rounded-xl text-xs font-black transition-all border-2 flex flex-col items-center justify-center gap-1 ${
+                className={`min-h-[44px] py-2.5 px-3 rounded-xl text-xs font-black transition-all border-2 flex flex-col items-center justify-center gap-1 ${
                   selectedFuelTypeId === type.id
                     ? 'bg-blue-600 border-blue-600 text-white shadow-md shadow-blue-200 scale-[1.02]'
                     : 'bg-white border-slate-100 text-slate-500 hover:border-blue-200 hover:text-blue-500'
@@ -508,12 +498,13 @@ export const Sidebar = () => {
                     type="number"
                     min="1"
                     max="300"
+                    aria-label="Litros a repostar"
                     value={refuelLiters}
                     onChange={(e) => {
                       const val = parseInt(e.target.value, 10)
                       if (!isNaN(val) && val >= 1) setRefuelLiters(val)
                     }}
-                    className="w-16 px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-black text-blue-600 text-center focus:outline-none focus:border-blue-500"
+                    className="w-16 min-h-[40px] px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-black text-blue-600 text-center focus:outline-none focus:border-blue-500"
                   />
                   <span className="text-xs font-bold text-slate-400">L</span>
                 </div>
@@ -523,17 +514,18 @@ export const Sidebar = () => {
                 min="5"
                 max="100"
                 step="5"
+                aria-label="Selector de litros"
                 value={Math.min(refuelLiters, 100)}
                 onChange={(e) => setRefuelLiters(parseInt(e.target.value, 10))}
-                className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
+                className="w-full h-7 bg-transparent cursor-pointer accent-blue-600"
               />
-              <div className="flex gap-1.5 mt-2">
+              <div className="flex gap-1.5 mt-1">
                 {[20, 35, 50, 65].map((l) => (
                   <button
                     key={l}
                     type="button"
                     onClick={() => setRefuelLiters(l)}
-                    className={`flex-1 py-1 text-[10px] font-black rounded-lg border transition-all ${
+                    className={`flex-1 min-h-[40px] py-2 text-xs font-black rounded-lg border transition-all ${
                       refuelLiters === l
                         ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
                         : 'bg-white text-slate-600 border-slate-200 hover:border-blue-300'
@@ -566,12 +558,13 @@ export const Sidebar = () => {
                     step="0.1"
                     min="1"
                     max="30"
+                    aria-label="Consumo medio del vehículo en litros por 100 kilómetros"
                     value={vehicleConsumption}
                     onChange={(e) => {
                       const val = parseFloat(e.target.value)
                       if (!isNaN(val) && val >= 0.1) setVehicleConsumption(val)
                     }}
-                    className="w-16 px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-black text-blue-600 text-center focus:outline-none focus:border-blue-500"
+                    className="w-16 min-h-[40px] px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-black text-blue-600 text-center focus:outline-none focus:border-blue-500"
                   />
                   <span className="text-[10px] font-bold text-slate-400">L/100km</span>
                 </div>
@@ -587,10 +580,10 @@ export const Sidebar = () => {
                 <button
                   type="button"
                   onClick={() => setIsRoundTrip(true)}
-                  className={`py-1.5 text-[10px] font-black rounded-lg transition-all ${
+                  className={`min-h-[44px] py-2 px-1 text-[11px] font-black rounded-lg transition-all ${
                     isRoundTrip
                       ? 'bg-white text-blue-600 shadow-sm'
-                      : 'text-slate-500 hover:text-slate-700'
+                      : 'text-slate-600 hover:text-slate-800'
                   }`}
                   title="Calcula el coste de ir y volver de la gasolinera (2× distancia)"
                 >
@@ -599,10 +592,10 @@ export const Sidebar = () => {
                 <button
                   type="button"
                   onClick={() => setIsRoundTrip(false)}
-                  className={`py-1.5 text-[10px] font-black rounded-lg transition-all ${
+                  className={`min-h-[44px] py-2 px-1 text-[11px] font-black rounded-lg transition-all ${
                     !isRoundTrip
                       ? 'bg-white text-blue-600 shadow-sm'
-                      : 'text-slate-500 hover:text-slate-700'
+                      : 'text-slate-600 hover:text-slate-800'
                   }`}
                   title="Calcula solo la ida en ruta (1× distancia)"
                 >
@@ -630,9 +623,10 @@ export const Sidebar = () => {
               min="0"
               max={RADIUS_STEPS.length - 1}
               step="1"
+              aria-label="Radio de búsqueda en kilómetros"
               value={RADIUS_STEPS.indexOf(localRadius) !== -1 ? RADIUS_STEPS.indexOf(localRadius) : 39}
               onChange={(e) => handleRadiusChange(RADIUS_STEPS[parseInt(e.target.value)])}
-              className="w-full h-2 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-blue-600"
+              className="w-full h-7 bg-transparent cursor-pointer accent-blue-600"
             />
             <div className="flex justify-between mt-2 text-[10px] font-bold text-slate-400 px-1 uppercase tracking-tighter">
               <span>1 km</span>
@@ -727,10 +721,10 @@ export const Sidebar = () => {
                     useAppStore.getState().fetchStations()
                   }
                 }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all border-2 ${
+                className={`min-h-[40px] min-w-[44px] px-3.5 py-2 rounded-lg text-xs font-bold transition-all border-2 ${
                   selectedBrands.includes(brand)
                     ? 'bg-blue-600 border-blue-600 text-white shadow-sm'
-                    : 'bg-white border-slate-100 text-slate-400 hover:border-blue-100'
+                    : 'bg-white border-slate-100 text-slate-500 hover:border-blue-100'
                 }`}
               >
                 {brand}
@@ -782,7 +776,11 @@ export const Sidebar = () => {
       </div>
     </aside>
 
-    {isGarageOpen && <Garage onClose={() => setIsGarageOpen(false)} />}
+    {isGarageOpen && (
+      <Suspense fallback={null}>
+        <Garage onClose={() => setIsGarageOpen(false)} />
+      </Suspense>
+    )}
     </>
   )
 }

@@ -75,7 +75,14 @@
 
 /* Push Leaflet's zoom control up so our custom LocateMe button sits below it */
 .leaflet-bottom.leaflet-right .leaflet-control-zoom {
-  margin-bottom: 90px !important;
+  margin-bottom: 84px !important;
+  margin-right: 16px !important;
+}
+
+/* Align Leaflet top-right controls with mobile top bar (top-4 / right-4) */
+.leaflet-top.leaflet-right .leaflet-control-layers {
+  margin-top: 16px !important;
+  margin-right: 16px !important;
 }
 
 /* --- CUSTOM LAYER VIEW (Glassmorphism) --- */
@@ -113,10 +120,10 @@
   backdrop-filter: blur(12px);
   color: white !important;
   border: none !important;
-  width: 40px !important;
-  height: 40px !important;
-  line-height: 40px !important;
-  font-size: 18px !important;
+  width: 44px !important;
+  height: 44px !important;
+  line-height: 44px !important;
+  font-size: 20px !important;
   transition: background 0.2s !important;
 }
 
@@ -133,10 +140,15 @@
 .leaflet-control-layers-expanded {
   padding: 12px 16px !important;
   background: rgba(15, 23, 42, 0.95) !important;
+  overflow: visible !important;
+  max-height: none !important;
+  min-width: 148px;
 }
 
 .leaflet-control-layers-list {
   margin: 0 !important;
+  overflow: visible !important;
+  max-height: none !important;
 }
 
 .leaflet-control-layers-base label {
@@ -179,6 +191,37 @@
   }
   to {
     stroke-dashoffset: 0;
+  }
+}
+
+/* Mobile-friendly Leaflet popup sizing & touch close target */
+.leaflet-popup {
+  max-width: min(270px, calc(100vw - 32px));
+}
+
+.leaflet-popup-content {
+  margin: 12px 14px !important;
+  max-width: calc(min(270px, calc(100vw - 32px)) - 28px) !important;
+}
+
+.leaflet-container a.leaflet-popup-close-button {
+  width: 44px !important;
+  height: 44px !important;
+  line-height: 44px !important;
+  font-size: 22px !important;
+  padding: 0 !important;
+  color: #64748b !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .leaflet-marker-icon,
+  .leaflet-interactive.animate-route-flow,
+  .animate-pulse,
+  .animate-bounce {
+    animation: none !important;
   }
 }
 

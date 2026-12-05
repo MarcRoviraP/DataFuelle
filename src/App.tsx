@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
 import { Sidebar } from './components/Sidebar'
 import { StationList } from './components/StationList'
 import { MapView } from './components/MapView'
 import { useAppStore } from './store/useAppStore'
-import { X, Map as MapIcon, List } from 'lucide-react'
+import { Map as MapIcon, List } from 'lucide-react'
 import { Menu } from 'lucide-react'
-import { AuthScreen } from './components/AuthScreen'
-import { DocuScreen } from './components/DocuScreen'
+
+const AuthScreen = lazy(() => import('./components/AuthScreen').then((m) => ({ default: m.AuthScreen })))
+const DocuScreen = lazy(() => import('./components/DocuScreen').then((m) => ({ default: m.DocuScreen })))
 
 function App() {
   const [currentPath, setCurrentPath] = useState(window.location.pathname)
@@ -70,24 +71,31 @@ function App() {
   }, [currentPath, setCurrentLocation])
 
   if (currentPath === '/docu') {
-    return <DocuScreen />
+    return (
+      <Suspense fallback={<div className="h-[100dvh] w-full bg-slate-50" />}>
+        <DocuScreen />
+      </Suspense>
+    )
   }
 
   return (
-    <div className="flex h-[100dvh] w-screen bg-slate-100 overflow-hidden font-sans text-slate-800 antialiased relative">
-      {!isAuthScreenOpen && (
-        <>
-          <button 
-            onClick={() => setIsSidebarOpen(true)}
-            className="lg:hidden fixed top-6 left-4 z-[1000] p-3 bg-white/80 backdrop-blur-xl border border-white/40 rounded-2xl shadow-xl text-slate-600 hover:bg-white transition-all active:scale-95"
-          >
-            <Menu size={24} />
-          </button>
-          
-        </>
+    <div className="flex h-[100dvh] w-full bg-slate-100 overflow-hidden font-sans text-slate-800 antialiased relative">
+      {!isAuthScreenOpen && !isSidebarOpen && (
+        <button 
+          type="button"
+          onClick={() => setIsSidebarOpen(true)}
+          aria-label="Abrir filtros y búsqueda"
+          className="lg:hidden fixed top-4 left-4 z-[1000] w-11 h-11 flex items-center justify-center bg-white/90 backdrop-blur-xl border border-slate-200/80 rounded-2xl shadow-xl text-slate-700 hover:bg-white transition-all active:scale-95"
+        >
+          <Menu size={22} />
+        </button>
       )}
 
-      {isAuthScreenOpen && <AuthScreen />}
+      {isAuthScreenOpen && (
+        <Suspense fallback={null}>
+          <AuthScreen />
+        </Suspense>
+      )}
       
       {/* Filters Drawer (Mobile) / Sidebar (Desktop) */}
       <div className={`fixed inset-0 z-[2000] lg:relative lg:z-10 transition-transform duration-300 transform ${
@@ -97,14 +105,8 @@ function App() {
           className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm lg:hidden shadow-2xl" 
           onClick={() => setIsSidebarOpen(false)}
         />
-        <div className="relative h-full flex shrink-0 w-[300px] sm:w-[380px] lg:w-auto shadow-2xl lg:shadow-none bg-white">
+        <div className="relative h-full flex shrink-0 w-[min(85vw,320px)] sm:w-[380px] lg:w-auto shadow-2xl lg:shadow-none bg-white">
           <Sidebar />
-          <button 
-            onClick={() => setIsSidebarOpen(false)}
-            className="lg:hidden absolute top-4 right-4 p-2.5 bg-blue-700/80 hover:bg-blue-800 text-white rounded-xl shadow-lg transition-all active:scale-95"
-          >
-            <X size={20} />
-          </button>
         </div>
       </div>
 
@@ -126,20 +128,25 @@ function App() {
         }`}>
           <MapView />
           
-          <div className="absolute top-6 left-1/2 -translate-x-1/2 md:top-8 lg:left-8 lg:translate-x-0 z-[400] bg-white/80 backdrop-blur-md px-4 md:px-6 py-2 md:py-2.5 rounded-full shadow-2xl border border-white/50 pointer-events-none">
-            <p className="text-[10px] md:text-sm font-black text-slate-700 uppercase tracking-widest flex items-center gap-2 md:gap-3">
-              <span className="w-1.5 h-1.5 md:w-2 md:h-2 bg-green-500 rounded-full animate-pulse ring-4 ring-green-100" />
-              Precios de {selectedFuelName}
+          <div className="absolute bottom-4 left-4 lg:top-4 lg:bottom-auto lg:left-8 z-[400] h-11 flex items-center bg-white/90 backdrop-blur-md px-3.5 md:px-5 rounded-full shadow-xl border border-slate-200/70 pointer-events-none max-w-[calc(100%-92px)] lg:max-w-none">
+            <p className="text-[11px] md:text-sm font-black text-slate-700 uppercase tracking-wider flex items-center gap-2 whitespace-nowrap truncate">
+              <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse ring-4 ring-green-100 shrink-0" />
+              <span className="hidden sm:inline">Precios de</span>
+              <span className="truncate">{selectedFuelName}</span>
             </p>
           </div>
         </section>
 
         {/* Bottom Navigation for Mobile */}
-        <nav className="xl:hidden h-20 bg-white border-t border-slate-200 flex items-center justify-around px-4 pb-2 pt-2 z-[1001] shadow-[0_-5px_20px_-10px_rgba(0,0,0,0.1)]">
+        <nav
+          aria-label="Navegación principal"
+          className="xl:hidden min-h-[72px] bg-white border-t border-slate-200 flex items-center justify-around px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] z-[1001] shadow-[0_-5px_20px_-10px_rgba(0,0,0,0.1)]"
+        >
           <button 
+            type="button"
             onClick={() => setViewMode('map')}
-            className={`flex flex-col items-center gap-1.5 px-6 py-2 rounded-2xl transition-all ${
-              viewMode === 'map' ? 'text-blue-600 bg-blue-50' : 'text-slate-400'
+            className={`min-h-[48px] min-w-[96px] flex flex-col items-center justify-center gap-1 px-6 py-2 rounded-2xl transition-all ${
+              viewMode === 'map' ? 'text-blue-600 bg-blue-50' : 'text-slate-500'
             }`}
           >
             <MapIcon size={20} />
@@ -147,9 +154,10 @@ function App() {
           </button>
           
           <button 
+            type="button"
             onClick={() => setViewMode('list')}
-            className={`flex flex-col items-center gap-1.5 px-6 py-2 rounded-2xl transition-all ${
-              viewMode === 'list' ? 'text-blue-600 bg-blue-50' : 'text-slate-400'
+            className={`min-h-[48px] min-w-[96px] flex flex-col items-center justify-center gap-1 px-6 py-2 rounded-2xl transition-all ${
+              viewMode === 'list' ? 'text-blue-600 bg-blue-50' : 'text-slate-500'
             }`}
           >
             <List size={20} />

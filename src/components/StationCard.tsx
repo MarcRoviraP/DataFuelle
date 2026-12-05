@@ -1,10 +1,13 @@
-import { useState, memo, useRef, useMemo } from 'react'
+import { useState, memo, useRef, useMemo, lazy, Suspense } from 'react'
 import { fetchStationHistory, type Station } from '../services/api'
 import { MapPin, Clock, Navigation, Tag, Calendar, TrendingUp, ChevronDown, ChevronUp, Heart, Zap } from 'lucide-react'
 import { shouldShowLastUpdate, formatLastUpdate } from '../utils/date'
 import { formatDistance } from '../utils/geo'
 import { useAppStore } from '../store/useAppStore'
-import { LightweightChart } from './LightweightChart'
+
+const LightweightChart = lazy(() =>
+  import('./LightweightChart').then((m) => ({ default: m.LightweightChart }))
+)
 
 interface StationCardProps {
   station: Station
@@ -83,7 +86,7 @@ export const StationCard = memo(({ station, isSelected, onClick }: StationCardPr
   const handleGoogleMaps = (e: React.MouseEvent) => {
     e.stopPropagation()
     const url = `https://www.google.com/maps/dir/?api=1&destination=${station.latitud},${station.longitud}`
-    window.open(url, '_blank')
+    window.open(url, '_blank', 'noopener,noreferrer')
   }
 
   const visibleHistoryData = useMemo(() => {
@@ -217,14 +220,16 @@ export const StationCard = memo(({ station, isSelected, onClick }: StationCardPr
       }`}
       onClick={onClick}
     >
-      <div className="flex justify-between items-start mb-2 group">
-        <div className="flex items-start gap-2 flex-1 min-w-0 pr-1">
+      <div className="flex justify-between items-start gap-2 mb-2 group">
+        <div className="flex items-start gap-1.5 sm:gap-2 flex-1 min-w-0">
           <button
+            type="button"
             onClick={(e) => {
               e.stopPropagation()
               toggleFavorite(station.idEstacion)
             }}
-            className="p-1 text-slate-300 hover:text-red-500 hover:scale-110 active:scale-95 transition-all shrink-0 cursor-pointer"
+            aria-label={isFav ? `Quitar ${station.nombreEstacion} de favoritos` : `Guardar ${station.nombreEstacion} en favoritos`}
+            className="w-11 h-11 -ml-2 -mt-2 flex items-center justify-center text-slate-300 hover:text-red-500 hover:scale-110 active:scale-95 transition-all shrink-0 cursor-pointer rounded-xl"
             title={isFav ? "Quitar de favoritos" : "Guardar en favoritos"}
           >
             <Heart 
@@ -235,7 +240,7 @@ export const StationCard = memo(({ station, isSelected, onClick }: StationCardPr
           <div className="flex flex-col min-w-0">
             <h3 className="font-bold text-gray-900 leading-tight line-clamp-3 overflow-hidden text-xs uppercase">{station.nombreEstacion}</h3>
             {station.anchorLabel && (
-              <span className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded tracking-wide w-max mt-1 ${
+              <span className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded tracking-wide w-fit max-w-full leading-tight mt-1 ${
                 station.anchorLabel === 'Ubicación actual'
                   ? 'bg-blue-50 text-blue-700 border border-blue-100'
                   : 'bg-amber-50 text-amber-800 border border-amber-200'
@@ -245,7 +250,7 @@ export const StationCard = memo(({ station, isSelected, onClick }: StationCardPr
             )}
           </div>
         </div>
-        <div className="flex flex-col items-end">
+        <div className="flex flex-col items-end shrink-0">
           <div className="flex items-baseline gap-1.5 flex-wrap justify-end">
             {currentDiscount > 0 && station.precioBase && (
               <span className="text-[10px] font-bold text-slate-400 line-through">
@@ -265,7 +270,7 @@ export const StationCard = memo(({ station, isSelected, onClick }: StationCardPr
           </div>
 
           <div className="flex items-center gap-1 mt-1 justify-end">
-            <div className="flex items-center gap-2 px-2 py-1 bg-green-50 text-green-700 rounded-lg text-[10px] font-extrabold border border-green-100 group-hover:border-green-300 transition-colors">
+            <div className="flex items-center gap-1 min-h-[36px] px-2 py-0.5 bg-green-50 text-green-700 rounded-lg text-[11px] font-extrabold border border-green-100 group-hover:border-green-300 transition-colors">
               <Tag size={12} />
               <input
                 type="number"
@@ -273,10 +278,11 @@ export const StationCard = memo(({ station, isSelected, onClick }: StationCardPr
                 min="0"
                 max="1.5"
                 placeholder="0.00"
+                aria-label="Descuento en euros por litro"
                 value={currentDiscount || ''}
                 onChange={(e) => setStationDiscount(station.idEstacion, parseFloat(e.target.value) || 0)}
                 onClick={(e) => e.stopPropagation()}
-                className="w-10 bg-transparent outline-none focus:ring-0 text-green-700 border-none p-0 h-auto text-[10px] font-black"
+                className="w-11 sm:w-12 min-h-[36px] bg-transparent outline-none focus:ring-0 text-green-700 border-none p-0 text-xs font-black"
               />
               <span>Dto. €/L</span>
             </div>
@@ -306,7 +312,8 @@ export const StationCard = memo(({ station, isSelected, onClick }: StationCardPr
         })}
         
         <button 
-          className="flex flex-col items-center justify-center bg-blue-50 border border-blue-100 rounded-lg px-2 py-1 min-w-[52px] hover:bg-blue-100 transition-colors"
+          type="button"
+          className="flex flex-col items-center justify-center bg-blue-50 border border-blue-100 rounded-lg px-2.5 py-1.5 min-w-[56px] min-h-[44px] hover:bg-blue-100 transition-colors"
           onClick={(e) => {
             e.stopPropagation()
             const next = !showHistory
@@ -376,15 +383,16 @@ export const StationCard = memo(({ station, isSelected, onClick }: StationCardPr
           </div>
 
           {/* Period tabs */}
-          <div className="flex gap-1.5 mb-3">
+          <div className="flex gap-2 mb-3">
             {PERIOD_TABS.map(({ label, days }) => (
               <button
                 key={label}
+                type="button"
                 onClick={(e) => { e.stopPropagation(); handleTab(days) }}
-                className={`text-[9px] px-2.5 py-0.5 rounded-full font-bold transition-all ${
+                className={`min-h-[44px] sm:min-h-[36px] min-w-[48px] text-[11px] px-3 py-1.5 rounded-full font-bold transition-all ${
                   activeDays === days
                     ? 'bg-blue-600 text-white shadow-sm'
-                    : 'bg-white text-slate-400 border border-slate-200 hover:border-blue-300 hover:text-blue-500'
+                    : 'bg-white text-slate-500 border border-slate-200 hover:border-blue-300 hover:text-blue-500'
                 }`}
               >
                 {label}
@@ -400,9 +408,17 @@ export const StationCard = memo(({ station, isSelected, onClick }: StationCardPr
             </div>
           ) : historyData.length > 0 ? (
             <>
-              <LightweightChart 
-                data={chartData} 
-              />
+              <Suspense
+                fallback={
+                  <div className="h-[120px] flex items-center justify-center text-[10px] text-slate-400">
+                    Cargando gráfico...
+                  </div>
+                }
+              >
+                <LightweightChart 
+                  data={chartData} 
+                />
+              </Suspense>
               <div className="flex justify-between items-center mt-2">
                 {cheapestDay ? (
                   <div className="flex items-center gap-1.5 text-[10px] text-blue-700 font-bold bg-blue-50 px-2 py-1.5 rounded-lg border border-blue-100 shadow-sm transition-all hover:bg-blue-100 cursor-help" title="Basado en el análisis del patrón histórico de precios">
@@ -458,10 +474,11 @@ export const StationCard = memo(({ station, isSelected, onClick }: StationCardPr
         </div>
 
         <button
+          type="button"
           onClick={handleGoogleMaps}
-          className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white text-xs font-bold rounded-lg hover:bg-blue-700 transition-colors shadow-md"
+          className="min-h-[44px] min-w-[64px] flex items-center justify-center gap-1.5 px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700 transition-colors shadow-md shrink-0"
         >
-          <Navigation size={12} fill="currentColor" />
+          <Navigation size={14} fill="currentColor" />
           IR
         </button>
       </div>
