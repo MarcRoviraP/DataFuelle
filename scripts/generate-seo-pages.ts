@@ -1139,6 +1139,74 @@ const validateGeneratedPages = (
   console.log(`✅ [QA-AUDIT] Todas las ${generatedHtmlPaths.length} páginas, el sitemap y el test de extractabilidad LLM superados con éxito.\n`);
 };
 
+const fetchProvinceFromSupabaseBackup = async (
+  provinceName: string
+): Promise<{ stations: StationSummary[]; updateDate: string | null }> => {
+  const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || 'https://msetjsrlioiysxmgybdg.supabase.co';
+  const supabaseKey =
+    process.env.VITE_SUPABASE_ANON_KEY ||
+    process.env.SUPABASE_SECRET_KEY ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    '';
+
+  if (!supabaseKey) {
+    console.warn(`  ⚠️ [Supabase Fallback] Sin clave de Supabase configurada en el entorno.`);
+    return { stations: [], updateDate: null };
+  }
+
+  const endpoint =
+    `${supabaseUrl}/rest/v1/stations` +
+    `?select=external_id,brand,name,address,municipality,last_price_95,last_price_diesel,schedule,updated_at` +
+    `&province=ilike.*${encodeURIComponent(provinceName)}*` +
+    `&limit=2000`;
+
+  const res = await fetch(endpoint, {
+    headers: {
+      apikey: supabaseKey,
+      Authorization: `Bearer ${supabaseKey}`,
+      Accept: 'application/json',
+    },
+    signal: AbortSignal.timeout(15000),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Supabase REST HTTP ${res.status}`);
+  }
+
+  const rows = (await res.json()) as Array<{
+    external_id: number;
+    brand?: string | null;
+    name?: string | null;
+    address?: string | null;
+    municipality?: string | null;
+    last_price_95?: number | null;
+    last_price_diesel?: number | null;
+    schedule?: string | null;
+    updated_at?: string | null;
+  }>;
+
+  const latestIso = rows.reduce<string | null>((latest, row) => {
+    if (!row.updated_at) return latest;
+    return !latest || row.updated_at > latest ? row.updated_at : latest;
+  }, null);
+
+  const updateDate = latestIso
+    ? new Date(latestIso).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })
+    : null;
+
+  const stations: StationSummary[] = rows.map((row) => ({
+    id: String(row.external_id),
+    brand: row.brand || row.name || 'Gasolinera',
+    address: row.address || '',
+    municipality: row.municipality || '',
+    g95: typeof row.last_price_95 === 'number' && row.last_price_95 > 0 ? row.last_price_95 : null,
+    diesel: typeof row.last_price_diesel === 'number' && row.last_price_diesel > 0 ? row.last_price_diesel : null,
+    schedule: row.schedule || '',
+  }));
+
+  return { stations, updateDate };
+};
+
 async function main() {
   console.log('🚀 [SEO-SSG] Generando páginas estáticas SEO escaladas para DataFuelle...');
 
@@ -1169,35 +1237,42 @@ async function main() {
   for (const province of PROVINCES_CONFIG) {
     console.log(`\n📦 Procesando provincia: ${province.name} (ID MITECO: ${province.id})...`);
     const MITECO_URL = `https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/FiltroProvincia/${province.id}`;
-    let rawStations: MitecoStationRaw[] = [];
+    let stations: StationSummary[] = [];
     let updateDate = new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
 
     try {
-      const res = await fetch(MITECO_URL);
+      const res = await fetch(MITECO_URL, { signal: AbortSignal.timeout(10000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as { Fecha?: string; ListaEESSPrecio: MitecoStationRaw[] };
-      rawStations = data.ListaEESSPrecio || [];
+      const rawStations = data.ListaEESSPrecio || [];
       if (data.Fecha) updateDate = data.Fecha;
-      console.log(`  ✓ Obtenidas ${rawStations.length} estaciones desde MITECO (${updateDate})`);
+      stations = rawStations.map((s) => ({
+        id: s.IDEESS,
+        brand: s.Rótulo,
+        address: s.Dirección,
+        municipality: s.Municipio,
+        g95: parsePrice(s['Precio Gasolina 95 E5']),
+        diesel: parsePrice(s['Precio Gasoleo A']),
+        schedule: s.Horario,
+      }));
+      console.log(`  ✓ Obtenidas ${stations.length} estaciones desde MITECO (${updateDate})`);
     } catch (err) {
-      console.error(`  ❌ Error al conectar con MITECO para ${province.name}:`, err);
-      continue;
+      console.warn(`  ⚠️ MITECO no disponible para ${province.name} (${err instanceof Error ? err.message : err}). Activando respaldo desde Supabase...`);
+      try {
+        const backup = await fetchProvinceFromSupabaseBackup(province.name);
+        stations = backup.stations;
+        if (backup.updateDate) updateDate = backup.updateDate;
+        console.log(`  ✓ [Supabase Fallback] Obtenidas ${stations.length} estaciones para ${province.name} (${updateDate})`);
+      } catch (dbErr) {
+        console.error(`  ❌ Error también en respaldo Supabase para ${province.name}:`, dbErr);
+        continue;
+      }
     }
 
-    if (rawStations.length === 0) {
-      console.warn(`  ⚠️ MITECO devolvió 0 estaciones para ${province.name}. Omitiendo generación provincial.`);
+    if (stations.length === 0) {
+      console.warn(`  ⚠️ Sin estaciones disponibles para ${province.name}. Omitiendo generación provincial.`);
       continue;
     }
-
-    const stations: StationSummary[] = rawStations.map((s) => ({
-      id: s.IDEESS,
-      brand: s.Rótulo,
-      address: s.Dirección,
-      municipality: s.Municipio,
-      g95: parsePrice(s['Precio Gasolina 95 E5']),
-      diesel: parsePrice(s['Precio Gasoleo A']),
-      schedule: s.Horario,
-    }));
 
     const provinceDir = path.join(distDir, 'gasolineras', province.slug);
     fs.mkdirSync(provinceDir, { recursive: true });
