@@ -1,5 +1,4 @@
 import { supabase } from './supabaseClient'
-import { fetchHistoryFromParquet } from './historicalData'
 
 export interface FuelType {
   idFuelType: number
@@ -77,13 +76,43 @@ const cleanStationName = (name: string) => {
     .join(' ')
 }
 
+const STATION_SELECT_COLUMNS =
+  'external_id,name,address,municipality,province,latitude,longitude,schedule,brand,postal_code,last_price_95,last_price_98,last_price_diesel,updated_at'
+
+const isConstrainedNetwork = (): boolean => {
+  const nav = typeof navigator !== 'undefined' ? (navigator as any) : null
+  const conn = nav?.connection || nav?.mozConnection || nav?.webkitConnection
+  if (!conn) return false
+  if (conn.saveData) return true
+  if (typeof conn.effectiveType === 'string' && ['slow-2g', '2g', '3g'].includes(conn.effectiveType)) {
+    return true
+  }
+  if (typeof conn.downlink === 'number' && conn.downlink > 0 && conn.downlink < 3) {
+    return true
+  }
+  return false
+}
+
+const scheduleBackgroundMitecoRefresh = () => {
+  if (typeof window === 'undefined' || isConstrainedNetwork() || !isMitecoHealthy) return
+  if (mitecoCache && (Date.now() - mitecoCache.timestamp) < CACHE_DURATION) return
+  const run = () => {
+    prefetchMitecoData(false).catch(() => {})
+  }
+  if ('requestIdleCallback' in window) {
+    ;(window as any).requestIdleCallback(run, { timeout: 5000 })
+  } else {
+    window.setTimeout(run, 3000)
+  }
+}
+
 const fetchStationsFromSupabaseBackup = async (
   latitud: number,
   longitud: number,
   radio: number,
   idFuelType: number
 ): Promise<Station[]> => {
-  console.log('⚠️ [Supabase Backup] Iniciando consulta de respaldo en Supabase...');
+  console.log('⚡ [Supabase Fast Path] Consultando estaciones de la zona por bounding box...');
   try {
     // Cálculo aproximado de la caja delimitadora (bounding box) para optimizar la consulta
     // 1 grado de latitud es aproximadamente 111 km
@@ -96,12 +125,12 @@ const fetchStationsFromSupabaseBackup = async (
     const minLon = longitud - deltaLon
     const maxLon = longitud + deltaLon
 
-    console.log(`[Supabase Backup] Rango de búsqueda: Lat [${minLat.toFixed(4)}, ${maxLat.toFixed(4)}], Lon [${minLon.toFixed(4)}, ${maxLon.toFixed(4)}]`);
+    console.log(`[Supabase Fast Path] Rango de búsqueda: Lat [${minLat.toFixed(4)}, ${maxLat.toFixed(4)}], Lon [${minLon.toFixed(4)}, ${maxLon.toFixed(4)}]`);
 
-    // Consultamos la tabla 'stations' usando el cliente de supabase
+    // Consultamos solo las columnas necesarias para minimizar el payload en datos móviles
     const { data, error } = await supabase
       .from('stations')
-      .select('*')
+      .select(STATION_SELECT_COLUMNS)
       .gte('latitude', minLat)
       .lte('latitude', maxLat)
       .gte('longitude', minLon)
@@ -271,13 +300,14 @@ export const checkMitecoHealthStatus = async (force = false): Promise<boolean> =
   return isMitecoHealthy
 }
 
-// Ejecución periódica cada 30 minutos para renovar la caché
-setInterval(async () => {
-  await prefetchMitecoData(true)
-}, CACHE_DURATION)
-
-// Arrancamos la precarga completa en segundo plano de forma no forzada para priorizar la caché persistente existente
-prefetchMitecoData(false)
+// Ejecución periódica cada 30 minutos solo en redes rápidas (evita consumir ~12MB en datos móviles)
+if (typeof window !== 'undefined') {
+  setInterval(async () => {
+    if (!isConstrainedNetwork()) {
+      await prefetchMitecoData(true)
+    }
+  }, CACHE_DURATION)
+}
 
 export const fetchStationsByRadius = async (
   latitud: number,
@@ -287,32 +317,38 @@ export const fetchStationsByRadius = async (
 ): Promise<Station[]> => {
   const now = Date.now()
 
-  // Si sabemos de antemano que la API de MITECO está caída por la precarga en segundo plano,
-  // cargamos directamente de Supabase evitando esperas inútiles.
-  if (!isMitecoHealthy) {
-    console.warn('⚠️ [MITECO Health] API marcada como caída en segundo plano. Cargando directamente de Supabase para la zona actual...');
-    return fetchStationsFromSupabaseBackup(latitud, longitud, radio, idFuelType)
-  }
-  
+  // 1. Si ya tenemos caché MITECO fresca en memoria o en Cache API local (0 bytes de red), úsala al instante
   let rawStations: any[] = []
   if (mitecoCache && (now - mitecoCache.timestamp) < CACHE_DURATION) {
-    console.log('[MITECO] Usando datos ya precargados y cacheados en memoria.')
     rawStations = mitecoCache.data
   } else {
-    try {
-      console.log('[MITECO] Datos no disponibles en caché o vencidos. Iniciando o esperando precarga en segundo plano...')
-      rawStations = await prefetchMitecoData()
-    } catch (err) {
-      console.error('[MITECO] Error al precargar datos para consulta por radio:', err)
-      rawStations = []
+    const persisted = await getPersistedMitecoCache()
+    if (persisted && persisted.length > 0) {
+      const cachedTimestamp = parseInt(localStorage.getItem('datafuelle_miteco_timestamp') || '0', 10)
+      mitecoCache = { data: persisted, timestamp: cachedTimestamp || now }
+      rawStations = persisted
     }
   }
 
-  // Si la API de MITECO retornó un array vacío por error (por ejemplo, por un 503 o falla de conexión),
-  // se activa el respaldo con la base de datos de Supabase.
+  // 2. Carga en frío (sin caché local): NO bloquear descargando ~12MB de MITECO.
+  // Consultar directamente el bounding box en Supabase (~30-60KB, ~150ms en 4G).
   if (rawStations.length === 0) {
-    console.warn('⚠️ [MITECO] API no disponible o retornó error (0 estaciones). Activando respaldo desde la base de datos de Supabase para la zona actual...');
-    return fetchStationsFromSupabaseBackup(latitud, longitud, radio, idFuelType)
+    const supabaseStations = await fetchStationsFromSupabaseBackup(latitud, longitud, radio, idFuelType)
+    if (supabaseStations.length > 0) {
+      scheduleBackgroundMitecoRefresh()
+      return supabaseStations
+    }
+
+    // Fallback final a MITECO solo si Supabase devolvió vacío
+    if (isMitecoHealthy) {
+      try {
+        rawStations = await prefetchMitecoData()
+      } catch (err) {
+        console.error('[MITECO] Error al precargar datos para consulta por radio:', err)
+        rawStations = []
+      }
+    }
+    if (rawStations.length === 0) return []
   }
 
   // Map MITECO fields to our Station interface
@@ -441,7 +477,7 @@ export const fetchStationHistory = async (
   try {
     if (days === null || days >= 7) {
       console.log('[API] Buscando histórico en Parquet vía DuckDB para estación:', idEstacion, 'días:', days);
-      
+      const { fetchHistoryFromParquet } = await import('./historicalData');
       parquetData = await fetchHistoryFromParquet(idEstacion, days, (partialParquet) => {
         let filteredPartial = partialParquet;
         if (days !== null) {
@@ -567,10 +603,26 @@ export const fetchStationsByProvinceOrMunicipality = async (
   userLat?: number,
   userLon?: number
 ): Promise<Station[]> => {
-  let rawStations = await prefetchMitecoData()
-  
+  const now = Date.now()
+  let rawStations: any[] = []
+
+  if (mitecoCache && (now - mitecoCache.timestamp) < CACHE_DURATION) {
+    rawStations = mitecoCache.data
+  } else {
+    const persisted = await getPersistedMitecoCache()
+    if (persisted && persisted.length > 0) {
+      rawStations = persisted
+    }
+  }
+
   if (rawStations.length === 0) {
-    return fetchStationsFromSupabaseBackupByRegion(provincia, municipio, idFuelType, userLat, userLon)
+    const regionStations = await fetchStationsFromSupabaseBackupByRegion(provincia, municipio, idFuelType, userLat, userLon)
+    if (regionStations.length > 0) {
+      scheduleBackgroundMitecoRefresh()
+      return regionStations
+    }
+    rawStations = await prefetchMitecoData()
+    if (rawStations.length === 0) return []
   }
 
   const fuelKey = idFuelType === 9 ? 'Precio Gasolina 95 E5' : 
