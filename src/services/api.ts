@@ -99,10 +99,10 @@ const scheduleBackgroundMitecoRefresh = () => {
   const run = () => {
     prefetchMitecoData(false).catch(() => {})
   }
-  if ('requestIdleCallback' in window) {
-    ;(window as any).requestIdleCallback(run, { timeout: 5000 })
+  if (typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(run, { timeout: 5000 })
   } else {
-    window.setTimeout(run, 3000)
+    globalThis.setTimeout(run, 3000)
   }
 }
 
