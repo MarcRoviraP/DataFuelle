@@ -135,7 +135,17 @@ const escapeHtml = (str: string): string => {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+};
+
+const safeJsonLd = (obj: unknown): string => {
+  return JSON.stringify(obj, null, 2)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
 };
 
 const buildPageHtml = (params: {
@@ -322,7 +332,7 @@ const buildPageHtml = (params: {
 
   <!-- Schema JSON-LD -->
   <script type="application/ld+json">
-  ${JSON.stringify(schemaJson, null, 2)}
+  ${safeJsonLd(schemaJson)}
   </script>
 
   <style>
@@ -746,7 +756,7 @@ const buildPageHtml = (params: {
   <footer>
     <p>
       DataFuelle © ${new Date().getFullYear()} — Comparador y Monitor de Combustibles en España.<br />
-      Fuente de datos oficial: <a href="https://sedeaplicaciones.minetur.gob.es" target="_blank" rel="noopener">Ministerio para la Transición Ecológica y el Reto Demográfico (MITECO)</a>.
+      Fuente de datos oficial: <a href="https://sedeaplicaciones.minetur.gob.es" target="_blank" rel="noopener noreferrer">Ministerio para la Transición Ecológica y el Reto Demográfico (MITECO)</a>.
     </p>
     <p>
       <a href="/metodologia/">Metodología y Fuentes</a> | <a href="/robots.txt">robots.txt</a> | <a href="/llms.txt">llms.txt</a> | <a href="/sitemap.xml">sitemap.xml</a>
@@ -804,7 +814,7 @@ const buildMethodologyPageHtml = (isoModifiedTime: string) => {
 
   <!-- Schema JSON-LD -->
   <script type="application/ld+json">
-  ${JSON.stringify(schemaJson, null, 2)}
+  ${safeJsonLd(schemaJson)}
   </script>
 
   <style>
@@ -962,7 +972,7 @@ const buildMethodologyPageHtml = (isoModifiedTime: string) => {
   <footer>
     <p>
       DataFuelle © ${new Date().getFullYear()} — Comparador y Monitor de Combustibles en España.<br />
-      Fuente de datos oficial: <a href="https://sedeaplicaciones.minetur.gob.es" target="_blank" rel="noopener">MITECO</a>.
+      Fuente de datos oficial: <a href="https://sedeaplicaciones.minetur.gob.es" target="_blank" rel="noopener noreferrer">MITECO</a>.
     </p>
     <p>
       <a href="/">Inicio</a> | <a href="/robots.txt">robots.txt</a> | <a href="/llms.txt">llms.txt</a> | <a href="/sitemap.xml">sitemap.xml</a>
