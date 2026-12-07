@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { supabase } from '../services/supabaseClient'
 import { useAppStore } from '../store/useAppStore'
 import { X, Globe, AlertCircle, Fuel, CheckCircle2 } from 'lucide-react'
@@ -6,6 +6,15 @@ import { X, Globe, AlertCircle, Fuel, CheckCircle2 } from 'lucide-react'
 export const AuthScreen: React.FC = () => {
   const { isAuthScreenOpen, setIsAuthScreenOpen } = useAppStore()
   const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!isAuthScreenOpen) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsAuthScreenOpen(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [isAuthScreenOpen, setIsAuthScreenOpen])
 
   if (!isAuthScreenOpen) return null
 
@@ -30,7 +39,12 @@ export const AuthScreen: React.FC = () => {
   }
 
   return (
-    <div className="fixed inset-0 z-[10000] flex flex-col md:flex-row bg-white md:bg-slate-100 overflow-hidden animate-in fade-in duration-500">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Accede a DataFuelle"
+      className="fixed inset-0 z-[10000] flex flex-col md:flex-row bg-white md:bg-slate-100 overflow-hidden animate-in fade-in duration-300"
+    >
       {/* Background Visual (Desktop focus) */}
       <div className="hidden md:flex flex-1 relative bg-slate-900 items-center justify-center overflow-hidden">
         <div className="absolute inset-0 opacity-40 blur-sm scale-110">
@@ -90,7 +104,7 @@ export const AuthScreen: React.FC = () => {
           <div className="w-full max-w-md space-y-8 animate-in slide-in-from-bottom-8 duration-700">
             <div>
               <span className="text-3xl font-black text-slate-900 tracking-tight">
-                Accede a Data 
+                Accede a Data
               </span>
               <span className="text-3xl font-black text-blue-600 tracking-tight">
                 Fuelle

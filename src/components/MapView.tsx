@@ -223,6 +223,7 @@ const MapEvents = () => {
       }
     },
     baselayerchange(e) {
+      document.documentElement.classList.toggle('dark', e.name === 'Noche')
       try {
         localStorage.setItem('datafuelle_map_layer', e.name)
       } catch (err) {
@@ -358,7 +359,7 @@ const MapResizer = () => {
   return null
 }
 
-const LocateMeButton = () => {
+const LocateMeButton = ({ onNotify }: { onNotify: (msg: string) => void }) => {
   const map = useMap()
   const { setCurrentLocation } = useAppStore()
   const buttonRef = useRef<HTMLDivElement>(null)
@@ -377,7 +378,7 @@ const LocateMeButton = () => {
 
     if (isLocating) return
     if (!navigator.geolocation) {
-      alert('Tu navegador no soporta geolocalización.')
+      onNotify('Tu navegador no soporta geolocalización.')
       return
     }
 
@@ -403,7 +404,7 @@ const LocateMeButton = () => {
         } else if (error.code === error.TIMEOUT) {
           message = 'Se agotó el tiempo de espera para obtener la ubicación.'
         }
-        alert(message)
+        onNotify(message)
       },
       { enableHighAccuracy: true, timeout: 10000 }
     )
@@ -425,32 +426,30 @@ const LocateMeButton = () => {
     <div 
       ref={buttonRef}
       className="leaflet-bottom leaflet-right" 
-      style={{ marginBottom: '26px', marginRight: '6px', pointerEvents: 'auto', zIndex: 1000 }}
+      style={{ marginBottom: '16px', marginRight: '16px', pointerEvents: 'auto', zIndex: 1000 }}
     >
-      <div className="leaflet-control flex items-center gap-2">
+      <div className="leaflet-control !m-0 flex flex-col bg-white/95 backdrop-blur-md border border-slate-200/95 rounded-2xl shadow-lg overflow-hidden">
         <button
           type="button"
           onClick={handleAddPinAtCenter}
           aria-label="Añadir zona a comparar en el centro del mapa"
-          className="bg-white hover:bg-amber-50 text-amber-600 rounded-xl shadow-2xl border-2 border-white transition-all active:scale-90 flex items-center justify-center group/pin cursor-pointer"
+          className="w-11 h-11 hover:bg-amber-50 text-amber-600 transition-colors active:scale-95 flex items-center justify-center border-b border-slate-200/80 cursor-pointer"
           title="Añadir zona a comparar"
-          style={{ width: '44px', height: '44px' }}
         >
-          <Pin size={19} className="group-hover/pin:scale-110 transition-transform" />
+          <Pin size={19} />
         </button>
         <button
           type="button"
           onClick={handleLocate}
           disabled={isLocating}
           aria-label="Usar mi ubicación"
-          className="bg-white hover:bg-slate-50 text-blue-600 rounded-xl shadow-2xl border-2 border-white transition-all active:scale-90 flex items-center justify-center group/btn disabled:opacity-75 cursor-pointer"
+          className="w-11 h-11 hover:bg-blue-50 text-blue-600 transition-colors active:scale-95 flex items-center justify-center disabled:opacity-75 cursor-pointer"
           title="Usar mi ubicación"
-          style={{ width: '44px', height: '44px' }}
         >
           {isLocating ? (
             <span className="w-5 h-5 border-2 border-blue-200 border-t-blue-600 rounded-full animate-spin block" />
           ) : (
-            <LocateFixed size={20} className="group-hover/btn:scale-110 transition-transform" />
+            <LocateFixed size={20} />
           )}
         </button>
       </div>
@@ -464,6 +463,16 @@ const cartoKeyParam = cartoKey ? `?key=${cartoKey}` : ''
 export const MapView = () => {
   const { filteredStations, currentLocation, pinnedLocations, removePinnedLocation, selectedStationId, radius, isLoading, routeCoordinates, routeInfo, clearRoute } = useAppStore()
   const [visualRadius, setVisualRadius] = useState<number>(0)
+  const [mapNotice, setMapNotice] = useState<string | null>(null)
+  const noticeTimerRef = useRef<number | null>(null)
+  const showNotice = useCallback((msg: string) => {
+    setMapNotice(msg)
+    if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current)
+    noticeTimerRef.current = window.setTimeout(() => setMapNotice(null), 4500)
+  }, [])
+  useEffect(() => () => {
+    if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current)
+  }, [])
   const defaultCenter: [number, number] = [39.4699, -0.3763]
   const markerRefs = useRef<Map<number, L.Marker>>(new Map())
   const sweepIntervalRef = useRef<number | null>(null)
@@ -669,6 +678,10 @@ export const MapView = () => {
     return 'Estándar'
   })
 
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', activeLayer === 'Noche')
+  }, [activeLayer])
+
   return (
     <div className="w-full h-full relative group">
       <MapContainer
@@ -708,7 +721,7 @@ export const MapView = () => {
         </LayersControl>
         <MapController center={currentLocation} />
         <MapEvents />
-        <LocateMeButton />
+        <LocateMeButton onNotify={showNotice} />
         <MarkerOpener stationId={selectedStationId} />
 
         {currentLocation && (
@@ -861,43 +874,58 @@ export const MapView = () => {
 
       <StationDetailSheet />
 
+      {mapNotice && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="absolute bottom-20 left-4 right-4 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 z-[980] max-w-md bg-slate-900/95 text-white text-xs font-semibold px-4 py-3 rounded-2xl shadow-2xl flex items-center justify-between gap-3"
+        >
+          <span>{mapNotice}</span>
+          <button
+            type="button"
+            onClick={() => setMapNotice(null)}
+            aria-label="Cerrar aviso"
+            className="text-slate-300 hover:text-white px-1.5 py-0.5 rounded-lg cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       {routeCoordinates && routeInfo && (
         <div 
-          className="absolute top-20 left-4 right-4 sm:right-auto xl:top-20 xl:left-4 z-[999] bg-slate-900/90 backdrop-blur-xl border border-slate-700/50 rounded-2xl p-4 shadow-2xl text-white flex flex-col gap-3 sm:min-w-[240px] animate-fade-in"
+          className="absolute top-[72px] left-4 right-[72px] sm:right-auto xl:top-20 xl:left-4 z-[999] bg-white/95 backdrop-blur-md border border-slate-200/95 rounded-2xl px-3.5 py-2.5 shadow-xl text-slate-900 flex items-center justify-between gap-3 sm:min-w-[230px] animate-fade-in"
           style={{ pointerEvents: 'auto' }}
         >
-          <div className="flex justify-between items-start gap-4">
-            <div>
-              <span className="text-[10px] text-blue-400 font-bold uppercase tracking-wider">Ruta Activa</span>
-              <h3 className="font-extrabold text-base text-slate-100 mt-0.5">Cómo llegar</h3>
-            </div>
-            <button 
-              type="button"
-              onClick={clearRoute}
-              aria-label="Cerrar ruta"
-              className="w-10 h-10 flex items-center justify-center text-slate-400 hover:text-white bg-slate-800/80 hover:bg-slate-800 rounded-lg border border-slate-700/50 transition-colors cursor-pointer"
-              title="Cerrar ruta"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="18" y1="6" x2="6" y2="18"></line>
-                <line x1="6" y1="6" x2="18" y2="18"></line>
-              </svg>
-            </button>
-          </div>
-          <div className="grid grid-cols-2 gap-4 border-t border-slate-800 pt-3">
-            <div>
-              <span className="text-[9px] text-slate-400 font-semibold uppercase">Distancia</span>
-              <p className="font-black text-lg text-blue-400">
-                {(routeInfo.distance / 1000).toFixed(1)} <span className="text-xs font-bold text-slate-300">km</span>
-              </p>
-            </div>
-            <div>
-              <span className="text-[9px] text-slate-400 font-semibold uppercase">Duración</span>
-              <p className="font-black text-lg text-emerald-400">
-                {Math.round(routeInfo.duration / 60)} <span className="text-xs font-bold text-slate-300">min</span>
-              </p>
+          <div className="min-w-0">
+            <span className="text-[10px] text-blue-600 font-extrabold uppercase tracking-wider block leading-none">
+              Ruta activa
+            </span>
+            <div className="flex items-baseline gap-2.5 mt-1">
+              <span className="font-black text-base text-slate-900">
+                {(routeInfo.distance / 1000).toFixed(1)}{' '}
+                <span className="text-xs font-semibold text-slate-600">km</span>
+              </span>
+              <span className="text-slate-300" aria-hidden="true">·</span>
+              <span className="font-black text-base text-emerald-700">
+                {Math.round(routeInfo.duration / 60)}{' '}
+                <span className="text-xs font-semibold text-slate-600">min</span>
+              </span>
             </div>
           </div>
+
+          <button 
+            type="button"
+            onClick={clearRoute}
+            aria-label="Cerrar ruta"
+            className="w-10 h-10 shrink-0 flex items-center justify-center text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
+            title="Cerrar ruta"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
         </div>
       )}
     </div>

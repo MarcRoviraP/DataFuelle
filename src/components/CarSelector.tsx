@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { useAppStore } from '../store/useAppStore'
 import type { Car } from '../store/useAppStore'
 import { supabase } from '../services/supabaseClient'
@@ -102,19 +103,40 @@ export const CarSelector = ({ onClose }: CarSelectorProps) => {
     onClose()
   }
 
-  return (
-    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4 animate-in fade-in duration-300">
-      <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[80vh] animate-in zoom-in-95 duration-300">
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [onClose])
+
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Añadir vehículo"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+      className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[9100] flex items-center justify-center p-4 animate-in fade-in duration-200"
+    >
+      <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[85dvh] animate-in zoom-in-95 duration-200">
         {/* Header */}
-        <div className="p-6 pb-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+        <div className="p-5 pb-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
           <div>
             <h3 className="text-xl font-black text-slate-900">Añadir Vehículo</h3>
-            <p className="text-xs font-bold text-slate-400 uppercase tracking-tighter">
+            <p className="text-xs font-semibold text-slate-600">
               {step === 'custom' ? 'Introduce los datos' : step === 'make' ? 'Paso 1: Selecciona la marca' : `Paso 2: Modelos de ${selectedMake}`}
             </p>
           </div>
-          <button onClick={onClose} className="p-2 hover:bg-slate-200 rounded-xl transition-colors">
-            <X size={20} className="text-slate-500" />
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar selector de vehículo"
+            className="w-11 h-11 flex items-center justify-center hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
+          >
+            <X size={20} className="text-slate-600" />
           </button>
         </div>
 
@@ -263,11 +285,12 @@ export const CarSelector = ({ onClose }: CarSelectorProps) => {
 
         {/* Footer */}
         <div className="p-4 bg-slate-50 border-t border-slate-100">
-          <p className="text-[10px] text-center text-slate-400 font-bold uppercase tracking-widest">
+          <p className="text-xs text-center text-slate-600 font-medium">
             Selecciona tu vehículo para activar el filtro inteligente
           </p>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }

@@ -68,6 +68,15 @@ function App() {
     }
   }, [currentPath, setCurrentLocation])
 
+  useEffect(() => {
+    if (!isSidebarOpen) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsSidebarOpen(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [isSidebarOpen, setIsSidebarOpen])
+
   if (currentPath === '/docu') {
     return (
       <Suspense fallback={<div className="h-[100dvh] w-full bg-slate-50" />}>

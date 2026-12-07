@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef } from 'react'
 import { Search, X, MapPin } from 'lucide-react'
 import { useAppStore } from '../store/useAppStore'
 import { fetchSuggestions, geocodeAddress } from '../utils/geo'
@@ -21,46 +21,7 @@ export const MapQuickBar = () => {
   const [suggestions, setSuggestions] = useState<Array<{ lat: string; lon: string; display_name: string }>>([])
   const [showSuggestions, setShowSuggestions] = useState(false)
   const [searchError, setSearchError] = useState<string | null>(null)
-  const [isLayersExpanded, setIsLayersExpanded] = useState(false)
   const debounceRef = useRef<number | null>(null)
-
-  // Observe Leaflet LayersControl expansion to smoothly fade out mobile search bar
-  useEffect(() => {
-    let classObserver: MutationObserver | null = null
-    let attachedEl: Element | null = null
-
-    const attachToLayersControl = () => {
-      const el = document.querySelector('.leaflet-control-layers')
-      if (!el || el === attachedEl) return false
-      attachedEl = el
-      const syncState = () => {
-        const expanded = el.classList.contains('leaflet-control-layers-expanded')
-        setIsLayersExpanded(expanded)
-        if (expanded) setShowSuggestions(false)
-      }
-      syncState()
-      classObserver?.disconnect()
-      classObserver = new MutationObserver(syncState)
-      classObserver.observe(el, { attributes: true, attributeFilter: ['class'] })
-      return true
-    }
-
-    let domObserver: MutationObserver | null = null
-    if (!attachToLayersControl()) {
-      domObserver = new MutationObserver(() => {
-        if (attachToLayersControl()) {
-          domObserver?.disconnect()
-          domObserver = null
-        }
-      })
-      domObserver.observe(document.body, { childList: true, subtree: true })
-    }
-
-    return () => {
-      classObserver?.disconnect()
-      domObserver?.disconnect()
-    }
-  }, [])
 
   const handleFuelSelect = (id: number) => {
     if (id === selectedFuelTypeId) return
@@ -127,15 +88,8 @@ export const MapQuickBar = () => {
 
   return (
     <>
-      {/* Mobile/Tablet (< xl): Top floating search bar with smooth fade-out when Layers selector opens */}
-      <div
-        aria-hidden={isLayersExpanded}
-        className={`xl:hidden absolute top-4 left-[72px] right-4 z-[400] transition-all duration-200 ease-out ${
-          isLayersExpanded
-            ? 'opacity-0 -translate-y-1 scale-95 pointer-events-none'
-            : 'opacity-100 translate-y-0 scale-100 pointer-events-auto'
-        }`}
-      >
+      {/* Mobile/Tablet (< xl): Top floating search bar */}
+      <div className="xl:hidden absolute top-4 left-[72px] right-4 z-[400]">
         <form onSubmit={handleSubmit} className="relative flex items-center">
           <Search
             size={16}
