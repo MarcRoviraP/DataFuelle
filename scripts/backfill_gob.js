@@ -7,7 +7,11 @@ import fs from 'fs';
  * Usage: node gob_backfill.js
  */
 
-const API_BASE = 'https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestresHist/';
+const MITECO_API_BASE_URL = (
+  process.env.MITECO_API_BASE_URL ||
+  'https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes'
+).replace(/\/+$/, '');
+const API_BASE = `${MITECO_API_BASE_URL}/EstacionesTerrestresHist/`;
 const START_DATE = new Date('2026-04-16');
 const END_DATE = new Date('2026-04-28'); // today
 const OUTPUT_FILE = 'sql/gob_backfill_history.sql';

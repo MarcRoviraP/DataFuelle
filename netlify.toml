@@ -12,6 +12,7 @@
 #   SUPABASE_URL               → https://msetjsrlioiysxmgybdg.supabase.co
 #   SUPABASE_SECRET_KEY        → service role / secret key from Supabase → Settings → API
 #   GEMINI_API_KEY             → server-only Gemini API key (NEVER prefix with VITE_)
+#   MITECO_API_BASE_URL        → optional override (default: https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes)
 [functions."sync-miteco-cron-background"]
   schedule = "0 0,12 * * *"
 [functions."predict_prices_cron_background"]
@@ -25,7 +26,7 @@
     X-Frame-Options = "DENY"
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "geolocation=(self), camera=(), microphone=(), payment=(), usb=()"
-    Content-Security-Policy = "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://images.unsplash.com https://www.transparenttextures.com; font-src 'self' data:; connect-src 'self' https://msetjsrlioiysxmgybdg.supabase.co wss://msetjsrlioiysxmgybdg.supabase.co https://sedeaplicaciones.minetur.gob.es https://router.project-osrm.org https://nominatim.openstreetmap.org https://cdn.jsdelivr.net; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://images.unsplash.com https://www.transparenttextures.com; font-src 'self' data:; connect-src 'self' https://msetjsrlioiysxmgybdg.supabase.co wss://msetjsrlioiysxmgybdg.supabase.co https://energia.serviciosmin.gob.es https://router.project-osrm.org https://nominatim.openstreetmap.org https://cdn.jsdelivr.net; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
 
 [[headers]]
   for = "/assets/*"

@@ -1,21 +1,26 @@
 import { createClient } from '@supabase/supabase-js';
+import {
+  extractFuelPrices,
+  fetchAllStations,
+  MitecoApiError,
+  parseMitecoDecimal,
+  resolveMitecoBaseUrl,
+} from '../../src/services/mitecoClient';
 
 /**
  * Scheduled Cron Function — Runs directly as a background function.
  * Schedule: 00:00 and 12:00 UTC daily.
- * 
+ *
  * Architecture: Cron IS the background function. No HTTP indirection needed.
  * Background functions can run up to 15 minutes (vs 10s for regular functions).
  */
 
 const SUPABASE_URL = process.env.SUPABASE_URL || '';
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SECRET_KEY || '';
-const API_URL = 'https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/';
+const MIN_EXPECTED_STATIONS = 100;
 
-const parseMitecoNumber = (val: string | number): number => {
-  if (typeof val === 'number') return val;
-  if (!val) return 0;
-  return parseFloat(val.replace(',', '.')) || 0;
+const parseMitecoNumber = (val: string | number | undefined): number => {
+  return parseMitecoDecimal(val) ?? 0;
 };
 
 export const handler = async (_event: any) => {
@@ -30,26 +35,21 @@ export const handler = async (_event: any) => {
   }
 
   try {
-    // 1. Fetch MITECO data
-    console.log(`📡 [Cron] Fetching from MITECO API...`);
-    const response = await fetch(API_URL, {
+    // 1. Fetch MITECO data with timeout, bounded retries, and completeness guard
+    const mitecoBaseUrl = resolveMitecoBaseUrl();
+    console.log(`📡 [Cron] Fetching from MITECO API (${mitecoBaseUrl})...`);
+    const { stations: stationsList, fecha } = await fetchAllStations({
+      baseUrl: mitecoBaseUrl,
+      timeoutMs: 25000,
+      maxRetries: 3,
+      baseDelayMs: 1000,
+      minStations: MIN_EXPECTED_STATIONS,
       headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; DataFuelle-Cron/1.0)'
-      }
+        'User-Agent': 'Mozilla/5.0 (compatible; DataFuelle-Cron/1.0)',
+      },
     });
 
-    if (!response.ok) {
-      throw new Error(`MITECO API error: ${response.status} ${response.statusText}`);
-    }
-
-    const json = await response.json();
-    const stationsList = json.ListaEESSPrecio;
-
-    if (!Array.isArray(stationsList) || stationsList.length === 0) {
-      throw new Error('Invalid or empty response from MITECO API');
-    }
-
-    console.log(`✅ [Cron] Received ${stationsList.length} stations from MITECO`);
+    console.log(`✅ [Cron] Received ${stationsList.length} stations from MITECO (Fecha: ${fecha ?? 'N/A'})`);
 
     // 2. Init Supabase with service role (bypasses RLS)
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
@@ -99,12 +99,10 @@ export const handler = async (_event: any) => {
       });
 
       // Upsert station metadata
-      const stationsData = chunk.map((s: any) => {
-        const id = parseInt(s.IDEESS);
+      const stationsData = chunk.map((s) => {
+        const id = parseInt(s.IDEESS, 10);
         if (!id) return null;
-        const p95 = parseMitecoNumber(s['Precio Gasolina 95 E5']);
-        const p98 = parseMitecoNumber(s['Precio Gasolina 98 E5']);
-        const pDiesel = parseMitecoNumber(s['Precio Gasoleo A']);
+        const { price95, price98, priceDiesel } = extractFuelPrices(s);
         return {
           external_id: id,
           name: String(s['Rótulo'] || 'Unknown').trim(),
@@ -117,9 +115,9 @@ export const handler = async (_event: any) => {
           postal_code: s['C.P.'] || '',
           schedule: s['Horario'] || '',
           updated_at: recordedAt,
-          last_price_95: p95 > 0 ? p95 : null,
-          last_price_98: p98 > 0 ? p98 : null,
-          last_price_diesel: pDiesel > 0 ? pDiesel : null
+          last_price_95: price95,
+          last_price_98: price98,
+          last_price_diesel: priceDiesel,
         };
       }).filter(Boolean);
 
@@ -179,11 +177,18 @@ export const handler = async (_event: any) => {
       body: JSON.stringify({ success: true, duration, stationsUpdated, totalInsertedHistory, totalSkippedHistory })
     };
 
-  } catch (error: any) {
-    console.error('❌ [Cron] Critical error:', error.message || error);
+  } catch (error: unknown) {
+    if (error instanceof MitecoApiError) {
+      console.error(`❌ [Cron] MITECO failure (${error.kind}): ${error.message}. Preserving existing stored data.`);
+      return {
+        statusCode: 502,
+        body: JSON.stringify({ error: `MITECO sync failed (${error.kind})` }),
+      };
+    }
+    console.error('❌ [Cron] Critical error:', error instanceof Error ? error.message : 'Unknown error');
     return {
       statusCode: 500,
-      body: JSON.stringify({ error: error.message || 'Unknown error' })
+      body: JSON.stringify({ error: 'Internal synchronization error' }),
     };
   }
 };

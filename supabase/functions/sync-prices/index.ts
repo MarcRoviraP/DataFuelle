@@ -3,7 +3,12 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.7";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 
-const API_URL = "http://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres";
+const MITECO_API_BASE_URL = (
+  Deno.env.get("MITECO_API_BASE_URL") ??
+  "https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes"
+).replace(/\/+$/, "");
+const API_URL = `${MITECO_API_BASE_URL}/EstacionesTerrestres/`;
+const MIN_EXPECTED_STATIONS = 100;
 
 const parseMitecoNumber = (val: string | number): number => {
   if (typeof val === "number") return val;
@@ -11,15 +16,19 @@ const parseMitecoNumber = (val: string | number): number => {
   return parseFloat(val.replace(",", ".")) || 0;
 };
 
-async function fetchWithRetry(url: string, options: RequestInit, maxRetries = 3): Promise<Response> {
+async function fetchWithRetry(url: string, options: RequestInit, maxRetries = 3, timeoutMs = 20000): Promise<Response> {
   for (let i = 0; i < maxRetries; i++) {
     try {
-      const response = await fetch(url, options);
+      const response = await fetch(url, { ...options, signal: AbortSignal.timeout(timeoutMs) });
       if (response.ok) return response;
       console.warn(`Attempt ${i + 1} failed with status ${response.status}`);
+      if (response.status >= 400 && response.status < 500 && response.status !== 429) {
+        throw new Error(`Non-retryable HTTP ${response.status}`);
+      }
     } catch (err) {
-      console.error(`Attempt ${i + 1} failed: ${err.message}`);
-      if (i === maxRetries - 1) throw err;
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error(`Attempt ${i + 1} failed: ${msg}`);
+      if (i === maxRetries - 1 || msg.startsWith("Non-retryable")) throw err;
     }
     await new Promise(r => setTimeout(r, 1500 * Math.pow(2, i)));
   }
@@ -33,15 +42,22 @@ Deno.serve(async (req: Request) => {
   try {
     const response = await fetchWithRetry(API_URL, {
       headers: {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        "Accept": "application/json",
+        "User-Agent": "Mozilla/5.0 (compatible; DataFuelle-Sync/1.0)"
       }
     });
 
-    const json = await response.json();
+    const rawText = await response.text();
+    let json: { ListaEESSPrecio?: unknown };
+    try {
+      json = JSON.parse(rawText);
+    } catch {
+      throw new Error("Malformed JSON response from MITECO API — preserving existing data");
+    }
     const stationsList = json.ListaEESSPrecio;
     
-    if (!Array.isArray(stationsList) || stationsList.length === 0) {
-      throw new Error("Invalid or empty response from MITECO API");
+    if (!Array.isArray(stationsList) || stationsList.length < MIN_EXPECTED_STATIONS) {
+      throw new Error(`Invalid or incomplete response from MITECO API (${Array.isArray(stationsList) ? stationsList.length : 0} stations) — preserving existing data`);
     }
 
     console.log(`📡 Received ${stationsList.length} stations from Ministry. Syncing metadata and prices...`);

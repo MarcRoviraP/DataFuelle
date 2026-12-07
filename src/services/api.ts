@@ -1,4 +1,9 @@
 import { supabase } from './supabaseClient'
+import {
+  fetchAllStations,
+  getEstacionesTerrestresUrl,
+  MitecoApiError,
+} from './mitecoClient'
 
 export interface FuelType {
   idFuelType: number
@@ -37,7 +42,7 @@ export interface Station {
   anchorLabel?: string
 }
 
-const MITECO_URL = 'https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/'
+const MITECO_URL = getEstacionesTerrestresUrl()
 
 // In-memory cache for MITECO data
 let mitecoCache: {
@@ -250,29 +255,32 @@ export const prefetchMitecoData = async (force = false): Promise<any[]> => {
   console.log('📡 [MITECO Prefetch] Precargando todas las gasolineras de España desde red para renovar caché...')
   
   pendingMitecoFetch = (async () => {
-    const controller = new AbortController()
-    const timeoutId = setTimeout(() => controller.abort(), 12000)
-
     try {
-      const response = await fetch(MITECO_URL, { signal: controller.signal })
-      clearTimeout(timeoutId)
+      const { stations: data } = await fetchAllStations({
+        timeoutMs: 12000,
+        maxRetries: 2,
+        baseDelayMs: 500,
+      })
 
-      if (!response.ok) throw new Error(`MITECO API error status: ${response.status}`)
-      
-      const json = await response.json()
-      const data = json.ListaEESSPrecio || []
-      
       mitecoCache = { data, timestamp: Date.now() }
       await persistMitecoCache(data)
-      
+
       isMitecoHealthy = true
       console.log(`📡 [MITECO Prefetch] ¡Éxito! ${data.length} gasolineras precargadas y guardadas en la caché persistente del navegador.`)
       return data
     } catch (err) {
-      clearTimeout(timeoutId)
-      console.error('❌ [MITECO Prefetch Error] No se pudo descargar la base de datos de MITECO desde red:', err)
-      
-      // Fallback a caché vieja si la red falló
+      if (err instanceof MitecoApiError) {
+        console.error(`❌ [MITECO Prefetch Error] (${err.kind}): ${err.message}`)
+      } else {
+        console.error('❌ [MITECO Prefetch Error] No se pudo descargar la base de datos de MITECO desde red:', err)
+      }
+
+      // Preserve existing in-memory or persisted dataset on failure
+      if (mitecoCache && mitecoCache.data.length > 0) {
+        console.warn('⚠️ [MITECO Prefetch Fallback] Conservando caché en memoria anterior ante fallo de red.')
+        return mitecoCache.data
+      }
+
       const fallbackData = await getPersistedMitecoCache()
       if (fallbackData) {
         console.warn('⚠️ [MITECO Prefetch Fallback] Usando caché persistente anterior ante fallo de red.')
@@ -280,7 +288,7 @@ export const prefetchMitecoData = async (force = false): Promise<any[]> => {
         isMitecoHealthy = true
         return fallbackData
       }
-      
+
       isMitecoHealthy = false
       return []
     } finally {

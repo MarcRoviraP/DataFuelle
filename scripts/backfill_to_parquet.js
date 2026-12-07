@@ -2,7 +2,11 @@ import fs from 'fs';
 import path from 'path';
 import { execSync } from 'child_process';
 
-const API_BASE = 'https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestresHist/';
+const MITECO_API_BASE_URL = (
+  process.env.MITECO_API_BASE_URL ||
+  'https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes'
+).replace(/\/+$/, '');
+const API_BASE = `${MITECO_API_BASE_URL}/EstacionesTerrestresHist/`;
 const START_YEAR = 2007;
 const END_YEAR = 2026;
 const FINAL_DATE = new Date('2026-04-28');

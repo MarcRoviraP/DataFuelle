@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fetchStationsByProvince, MitecoApiError } from '../src/services/mitecoClient.ts';
 
 interface MitecoStationRaw {
   'C.P.': string;
@@ -756,7 +757,7 @@ const buildPageHtml = (params: {
   <footer>
     <p>
       DataFuelle © ${new Date().getFullYear()} — Comparador y Monitor de Combustibles en España.<br />
-      Fuente de datos oficial: <a href="https://sedeaplicaciones.minetur.gob.es" target="_blank" rel="noopener noreferrer">Ministerio para la Transición Ecológica y el Reto Demográfico (MITECO)</a>.
+      Fuente de datos oficial: <a href="https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes/" target="_blank" rel="noopener noreferrer">Ministerio para la Transición Ecológica y el Reto Demográfico (MITECO)</a>.
     </p>
     <p>
       <a href="/metodologia/">Metodología y Fuentes</a> | <a href="/robots.txt">robots.txt</a> | <a href="/llms.txt">llms.txt</a> | <a href="/sitemap.xml">sitemap.xml</a>
@@ -972,7 +973,7 @@ const buildMethodologyPageHtml = (isoModifiedTime: string) => {
   <footer>
     <p>
       DataFuelle © ${new Date().getFullYear()} — Comparador y Monitor de Combustibles en España.<br />
-      Fuente de datos oficial: <a href="https://sedeaplicaciones.minetur.gob.es" target="_blank" rel="noopener noreferrer">MITECO</a>.
+      Fuente de datos oficial: <a href="https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes/" target="_blank" rel="noopener noreferrer">MITECO</a>.
     </p>
     <p>
       <a href="/">Inicio</a> | <a href="/robots.txt">robots.txt</a> | <a href="/llms.txt">llms.txt</a> | <a href="/sitemap.xml">sitemap.xml</a>
@@ -1236,28 +1237,29 @@ async function main() {
 
   for (const province of PROVINCES_CONFIG) {
     console.log(`\n📦 Procesando provincia: ${province.name} (ID MITECO: ${province.id})...`);
-    const MITECO_URL = `https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/FiltroProvincia/${province.id}`;
     let stations: StationSummary[] = [];
     let updateDate = new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
 
     try {
-      const res = await fetch(MITECO_URL, { signal: AbortSignal.timeout(10000) });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = (await res.json()) as { Fecha?: string; ListaEESSPrecio: MitecoStationRaw[] };
-      const rawStations = data.ListaEESSPrecio || [];
-      if (data.Fecha) updateDate = data.Fecha;
+      const { stations: rawStations, fecha } = await fetchStationsByProvince(province.id, {
+        timeoutMs: 12000,
+        maxRetries: 2,
+        baseDelayMs: 500,
+      });
+      if (fecha) updateDate = fecha;
       stations = rawStations.map((s) => ({
         id: s.IDEESS,
         brand: s.Rótulo,
         address: s.Dirección,
         municipality: s.Municipio,
-        g95: parsePrice(s['Precio Gasolina 95 E5']),
-        diesel: parsePrice(s['Precio Gasoleo A']),
+        g95: parsePrice(s['Precio Gasolina 95 E5'] || ''),
+        diesel: parsePrice(s['Precio Gasoleo A'] || ''),
         schedule: s.Horario,
       }));
       console.log(`  ✓ Obtenidas ${stations.length} estaciones desde MITECO (${updateDate})`);
     } catch (err) {
-      console.warn(`  ⚠️ MITECO no disponible para ${province.name} (${err instanceof Error ? err.message : err}). Activando respaldo desde Supabase...`);
+      const reason = err instanceof MitecoApiError ? `${err.kind}: ${err.message}` : (err instanceof Error ? err.message : String(err));
+      console.warn(`  ⚠️ MITECO no disponible para ${province.name} (${reason}). Activando respaldo desde Supabase...`);
       try {
         const backup = await fetchProvinceFromSupabaseBackup(province.name);
         stations = backup.stations;
