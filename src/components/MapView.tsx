@@ -8,8 +8,8 @@ import { useAppStore } from '../store/useAppStore'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, Fragment } from 'react'
-import { LocateFixed, Calendar } from 'lucide-react'
-import { shouldShowLastUpdate, formatLastUpdate } from '../utils/date'
+import { LocateFixed, Pin } from 'lucide-react'
+import { StationDetailSheet } from './StationDetailSheet'
 
 // Fix generic Leaflet icon issue
 import markerIcon from 'leaflet/dist/images/marker-icon.png'
@@ -409,19 +409,41 @@ const LocateMeButton = () => {
     )
   }
 
+  const handleAddPinAtCenter = (e: React.MouseEvent) => {
+    e.stopPropagation()
+    e.preventDefault()
+    const center = map.getCenter()
+    const state = useAppStore.getState()
+    if (!state.currentLocation) {
+      state.setCurrentLocation(center.lat, center.lng)
+    } else {
+      state.addPinnedLocation(center.lat, center.lng)
+    }
+  }
+
   return (
     <div 
       ref={buttonRef}
       className="leaflet-bottom leaflet-right" 
       style={{ marginBottom: '26px', marginRight: '6px', pointerEvents: 'auto', zIndex: 1000 }}
     >
-      <div className="leaflet-control">
+      <div className="leaflet-control flex items-center gap-2">
+        <button
+          type="button"
+          onClick={handleAddPinAtCenter}
+          aria-label="Añadir zona a comparar en el centro del mapa"
+          className="bg-white hover:bg-amber-50 text-amber-600 rounded-xl shadow-2xl border-2 border-white transition-all active:scale-90 flex items-center justify-center group/pin cursor-pointer"
+          title="Añadir zona a comparar"
+          style={{ width: '44px', height: '44px' }}
+        >
+          <Pin size={19} className="group-hover/pin:scale-110 transition-transform" />
+        </button>
         <button
           type="button"
           onClick={handleLocate}
           disabled={isLocating}
           aria-label="Usar mi ubicación"
-          className="bg-white hover:bg-slate-50 text-blue-600 rounded-xl shadow-2xl border-2 border-white transition-all active:scale-90 flex items-center justify-center group/btn disabled:opacity-75"
+          className="bg-white hover:bg-slate-50 text-blue-600 rounded-xl shadow-2xl border-2 border-white transition-all active:scale-90 flex items-center justify-center group/btn disabled:opacity-75 cursor-pointer"
           title="Usar mi ubicación"
           style={{ width: '44px', height: '44px' }}
         >
@@ -436,14 +458,11 @@ const LocateMeButton = () => {
   )
 }
 
-const fmt = (v: number | null | undefined) =>
-  v && v > 0 ? `${v.toFixed(3)} €/L` : '—'
-
 const cartoKey = import.meta.env.CARTO_MAPS_KEY || import.meta.env.VITE_CARTO_MAPS_KEY || ''
 const cartoKeyParam = cartoKey ? `?key=${cartoKey}` : ''
 
 export const MapView = () => {
-  const { filteredStations, currentLocation, pinnedLocations, removePinnedLocation, selectedFuelTypeId, selectedStationId, stationDiscounts, radius, isLoading, favoriteStationIds, routeCoordinates, routeInfo, clearRoute, refuelLiters } = useAppStore()
+  const { filteredStations, currentLocation, pinnedLocations, removePinnedLocation, selectedStationId, radius, isLoading, routeCoordinates, routeInfo, clearRoute } = useAppStore()
   const [visualRadius, setVisualRadius] = useState<number>(0)
   const defaultCenter: [number, number] = [39.4699, -0.3763]
   const markerRefs = useRef<Map<number, L.Marker>>(new Map())
@@ -610,13 +629,6 @@ export const MapView = () => {
     clusterIconCache.current.set(cacheKey, icon)
     return icon
   }, [])
-
-  // Fuel badge config
-  const fuels = [
-    { id: 9,  label: 'G 95',   key: 'precioG95'    as const, color: '#16a34a' },
-    { id: 12, label: 'G 98',   key: 'precioG98'    as const, color: '#7c3aed' },
-    { id: 6,  label: 'Diesel', key: 'precioDiesel' as const, color: '#b45309' },
-  ] as const
 
   // Detect system color scheme preference is no longer used for the default map layer
 
@@ -845,260 +857,9 @@ export const MapView = () => {
             />
           )), [filteredStations, getPriceIcon])}
         </MarkerClusterGroup>
-
-        {/* ÚNICO POPUP FLOTANTE (Optimización) */}
-        {selectedStationId && (() => {
-          const station = filteredStations.find(s => s.idEstacion === selectedStationId)
-          if (!station) return null
-          return (
-            <Popup 
-              position={[station.latitud, station.longitud]} 
-              eventHandlers={{ remove: () => useAppStore.getState().setSelectedStationId(null) }} 
-              minWidth={220}
-              maxWidth={270}
-              autoPan={true}
-              autoPanPaddingTopLeft={[16, 80]}
-              autoPanPaddingBottomRight={[16, 24]}
-            >
-                <div style={{ padding: '2px', minWidth: 200, maxHeight: 'min(46dvh, 340px)', overflowY: 'auto' }}>
-                  <div style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    borderBottom: '1px solid #e2e8f0',
-                    paddingBottom: 6,
-                    marginBottom: 8,
-                    paddingRight: 32,
-                    gap: 6
-                  }}>
-                    <h4 style={{
-                      fontWeight: 600, fontSize: 13, color: '#0f172a',
-                      margin: 0,
-                      whiteSpace: 'nowrap',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      flex: 1
-                    }}>
-                      {station.nombreEstacion}
-                    </h4>
-                    <button
-                      type="button"
-                      aria-label={favoriteStationIds.includes(station.idEstacion) ? "Quitar de favoritos" : "Guardar en favoritos"}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        useAppStore.getState().toggleFavorite(station.idEstacion)
-                      }}
-                      style={{
-                        background: 'transparent',
-                        border: 'none',
-                        cursor: 'pointer',
-                        minWidth: 44,
-                        minHeight: 44,
-                        padding: 10,
-                        flexShrink: 0,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        color: favoriteStationIds.includes(station.idEstacion) ? '#ef4444' : '#94a3b8'
-                      }}
-                      title={favoriteStationIds.includes(station.idEstacion) ? "Quitar de favoritos" : "Guardar en favoritos"}
-                    >
-                      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill={favoriteStationIds.includes(station.idEstacion) ? "#ef4444" : "none"} stroke="#ef4444" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ transition: 'all 0.2s' }}>
-                        <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>
-                      </svg>
-                    </button>
-                  </div>
-
-                  {/* 3 fuel prices */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginBottom: 8 }}>
-                    {fuels.map(({ id, label, key, color }) => {
-                      const isActive = selectedFuelTypeId === id
-                      const rawPrice = station[key]
-                      const discount = stationDiscounts.get(station.idEstacion) ?? 0
-                      const discountedPrice = rawPrice && discount > 0 ? rawPrice - discount : null
-                      return (
-                        <div
-                          key={id}
-                          style={{
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            padding: '5px 10px',
-                            borderRadius: 8,
-                            background: isActive ? color : '#f8fafc',
-                            border: isActive ? `2px solid ${color}` : '2px solid #e2e8f0',
-                            transition: 'all 0.2s',
-                          }}
-                        >
-                          <span style={{
-                            fontWeight: 700, fontSize: 12,
-                            color: isActive ? '#fff' : '#64748b',
-                          }}>
-                            {isActive ? '★ ' : ''}{label}
-                          </span>
-                          <span style={{
-                            fontWeight: 800, fontSize: 13,
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 4
-                          }}>
-                            {discountedPrice !== null ? (
-                              <>
-                                <span style={{ textDecoration: 'line-through', color: isActive ? 'rgba(255,255,255,0.6)' : '#94a3b8', fontSize: 11 }}>
-                                  {fmt(rawPrice)}
-                                </span>
-                                <span style={{ color: isActive ? '#fff' : '#2563eb', fontWeight: 900 }}>
-                                  {fmt(discountedPrice)}
-                                </span>
-                              </>
-                            ) : (
-                              <span style={{ color: isActive ? '#fff' : color }}>
-                                {isActive && station.diff !== undefined && station.diff !== 0 && (
-                                  <span style={{ 
-                                     fontSize: 10, 
-                                     fontWeight: 800,
-                                     color: station.diff < 0 ? '#bbf7d0' : '#fecaca',
-                                     marginRight: 4
-                                  }}>
-                                    {station.diff > 0 ? '+' : ''}{station.diff.toFixed(3)}
-                                  </span>
-                                )}
-                                {fmt(rawPrice)}
-                              </span>
-                            )}
-                          </span>
-                        </div>
-                      )
-                    })}
-                  </div>
-
-                  {station.estimatedCost !== undefined && station.estimatedCost > 0 && (
-                    <div style={{
-                      margin: '0 0 8px 0',
-                      padding: '6px 8px',
-                      borderRadius: 8,
-                      background: station.isBestOption ? '#ecfdf5' : '#f8fafc',
-                      border: station.isBestOption ? '1px solid #a7f3d0' : '1px solid #e2e8f0',
-                      fontSize: 11,
-                    }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: 800 }}>
-                        <span style={{ color: station.isBestOption ? '#047857' : '#475569' }}>
-                          {station.isBestOption ? '★ Opción más rentable:' : 'Coste total estimado:'}
-                        </span>
-                        <span style={{ color: station.isBestOption ? '#065f46' : '#0f172a', fontSize: 12 }}>
-                          {station.estimatedCost.toFixed(2)} €
-                        </span>
-                      </div>
-                      <div style={{ color: '#64748b', fontSize: 10, marginTop: 2, display: 'flex', justifyContent: 'space-between' }}>
-                        <span>Combustible ({refuelLiters}L): {station.refuelCost?.toFixed(2)}€</span>
-                        <span>Viaje: {station.travelCost?.toFixed(2)}€</span>
-                      </div>
-                    </div>
-                  )}
-
-                  <div style={{ fontSize: 11, color: '#94a3b8', lineHeight: 1.5, marginBottom: 10 }}>
-                    <p>{station.direccion}</p>
-                    <p style={{ display: 'flex', alignItems: 'center', gap: 4 }}>{station.horario}</p>
-                    {shouldShowLastUpdate(station.lastUpdate) && (
-                      <p style={{ color: '#d97706', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4, marginTop: 4 }}>
-                        <Calendar size={12} />
-                        {formatLastUpdate(station.lastUpdate)}
-                      </p>
-                    )}
-                  </div>
-
-                  <button
-                    onPointerDown={async (e) => {
-                      e.stopPropagation();
-                      e.preventDefault();
-                      console.log("🔥 [UI] Trazar ruta solicitado para:", station.idEstacion);
-                      const store = useAppStore.getState()
-                      await store.fetchRoute(station.idEstacion, station.latitud, station.longitud)
-                      // No marker popup to close anymore since it's floating, just close it here
-                      useAppStore.getState().setSelectedStationId(null)
-                    }}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      e.preventDefault();
-                    }}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 8,
-                      width: '100%',
-                      minHeight: 44,
-                      padding: '10px 12px',
-                      background: '#2563eb',
-                      color: 'white',
-                      border: 'none',
-                      borderRadius: 10,
-                      fontSize: 12,
-                      fontWeight: 800,
-                      cursor: 'pointer',
-                      boxShadow: '0 4px 12px rgba(37,99,235,0.3)',
-                      transition: 'all 0.2s',
-                    }}
-                  >
-                    Trazar ruta en la app
-                  </button>
-
-                  <a
-                    href={`https://www.google.com/maps/dir/?api=1&destination=${station.latitud},${station.longitud}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 6,
-                      width: '100%',
-                      minHeight: 44,
-                      marginTop: 6,
-                      padding: '8px 10px',
-                      background: 'transparent',
-                      color: '#475569',
-                      fontSize: 12,
-                      fontWeight: 600,
-                      textDecoration: 'none',
-                      borderRadius: 10,
-                    }}
-                  >
-                    ↗️ Abrir en Google Maps externo
-                  </a>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const store = useAppStore.getState()
-                      store.setViewMode('list')
-                      store.setSelectedStationId(station.idEstacion)
-                    }}
-                    style={{
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 6,
-                      width: '100%',
-                      minHeight: 44,
-                      marginTop: 6,
-                      padding: '10px 12px',
-                      background: '#f1f5f9',
-                      color: '#2563eb',
-                      border: '2px solid #e2e8f0',
-                      borderRadius: 10,
-                      fontSize: 12,
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                    }}
-                    className="flex xl:hidden"
-                  >
-                    📋 Ver en lista
-                  </button>
-                </div>
-            </Popup>
-          )
-        })()}
       </MapContainer>
+
+      <StationDetailSheet />
 
       {routeCoordinates && routeInfo && (
         <div 

@@ -81,7 +81,12 @@ export const StationList = () => {
               <StationCard
                 station={station}
                 isSelected={selectedStationId === station.idEstacion}
-                onClick={() => setSelectedStationId(station.idEstacion)}
+                onClick={() => {
+                  setSelectedStationId(station.idEstacion)
+                  if (window.innerWidth < 1280) {
+                    setViewMode('map')
+                  }
+                }}
               />
             </div>
           )}

@@ -123,7 +123,7 @@ export const StationCard = memo(({ station, isSelected, onClick }: StationCardPr
         }
       })
       .filter((item): item is { time: string; value: number } => item !== null)
-  }, [historyData, fuelKey])
+  }, [visibleHistoryData, fuelKey])
 
   const cheapestDay = useMemo(() => {
     if (historyData.length === 0) return null;
