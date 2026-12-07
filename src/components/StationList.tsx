@@ -3,7 +3,7 @@ import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso'
 import { useAppStore } from '../store/useAppStore'
 import { StationCard } from './StationCard'
 import { LoadingSkeleton } from './LoadingSkeleton'
-import { Maximize2, Minimize2 } from 'lucide-react'
+import { Maximize2, Minimize2, MapPin, ArrowLeft } from 'lucide-react'
 
 export const StationList = () => {
   const { filteredStations, isLoading, selectedStationId, setSelectedStationId, setViewMode, viewMode, isListExpanded, setIsListExpanded } = useAppStore()
@@ -33,17 +33,19 @@ export const StationList = () => {
 
   if (filteredStations.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center h-full p-8 text-center bg-gray-50/50">
-        <div className="w-16 h-16 bg-gray-200 rounded-full flex items-center justify-center mb-4 text-gray-400">
-          📍
+      <div className="flex flex-col items-center justify-center h-full p-8 text-center bg-slate-50">
+        <div className="w-16 h-16 bg-slate-100 border border-slate-200 rounded-2xl flex items-center justify-center mb-4 text-slate-500">
+          <MapPin size={28} />
         </div>
-        <h3 className="font-semibold text-gray-900">No hay estaciones cerca</h3>
-        <p className="text-sm text-gray-500 mt-2">Prueba a aumentar el radio de búsqueda o cambiar el tipo de combustible.</p>
+        <h3 className="font-bold text-slate-900">No hay estaciones cerca</h3>
+        <p className="text-sm text-slate-600 mt-2 max-w-xs">Prueba a aumentar el radio de búsqueda o cambiar el tipo de combustible.</p>
         <button 
+          type="button"
           onClick={() => setViewMode('map')}
-          className="xl:hidden mt-6 px-6 py-2.5 bg-blue-600 text-white rounded-xl font-bold shadow-lg active:scale-95 transition-all flex items-center gap-2"
+          className="xl:hidden mt-6 min-h-[44px] px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold shadow-lg active:scale-95 transition-all flex items-center gap-2 cursor-pointer"
         >
-          ← Volver al Mapa
+          <ArrowLeft size={16} />
+          Volver al Mapa
         </button>
       </div>
     )

@@ -161,7 +161,7 @@ export const Sidebar = () => {
     if (radiusDebounceRef.current) clearTimeout(radiusDebounceRef.current)
     radiusDebounceRef.current = window.setTimeout(() => {
       setRadius(r)
-      if (useAppStore.getState().stations.length > 0 && useAppStore.getState().currentLocation) {
+      if (useAppStore.getState().currentLocation) {
         useAppStore.getState().fetchStations()
       }
     }, 30)

@@ -27,7 +27,7 @@ export const MapQuickBar = () => {
     if (id === selectedFuelTypeId) return
     setSelectedFuelTypeId(id)
     const state = useAppStore.getState()
-    if (state.stations.length > 0 && state.currentLocation) {
+    if (state.currentLocation) {
       state.fetchStations()
     }
   }

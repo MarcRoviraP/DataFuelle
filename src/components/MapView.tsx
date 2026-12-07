@@ -8,7 +8,7 @@ import { useAppStore } from '../store/useAppStore'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, Fragment } from 'react'
-import { LocateFixed, Pin } from 'lucide-react'
+import { LocateFixed, Pin, Trash2, X } from 'lucide-react'
 import { StationDetailSheet } from './StationDetailSheet'
 
 // Fix generic Leaflet icon issue
@@ -766,29 +766,22 @@ export const MapView = () => {
               icon={ChinchetaIcon(pin.label)}
               zIndexOffset={1002}
             >
-              <Popup minWidth={180}>
-                <div style={{ padding: '6px', textAlign: 'center' }}>
-                  <h4 style={{ margin: '0 0 4px 0', fontSize: '13px', fontWeight: 800, color: '#0f172a' }}>
-                    📌 {pin.label}
+              <Popup minWidth={190}>
+                <div className="p-1.5 text-center space-y-2">
+                  <h4 className="text-xs font-extrabold text-slate-900 flex items-center justify-center gap-1.5">
+                    <Pin size={13} className="text-amber-600 shrink-0" />
+                    <span>{pin.label}</span>
                   </h4>
-                  <p style={{ margin: '0 0 8px 0', fontSize: '11px', color: '#64748b' }}>
-                    Radio escaneado: <strong>{radius} km</strong>
+                  <p className="text-xs text-slate-600">
+                    Radio escaneado: <strong className="text-slate-900">{radius} km</strong>
                   </p>
                   <button
+                    type="button"
                     onClick={() => removePinnedLocation(pin.id)}
-                    style={{
-                      background: '#fee2e2',
-                      color: '#dc2626',
-                      border: '1px solid #fecaca',
-                      borderRadius: '8px',
-                      padding: '6px 12px',
-                      fontSize: '11px',
-                      fontWeight: 800,
-                      cursor: 'pointer',
-                      width: '100%',
-                    }}
+                    className="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                   >
-                    🗑️ Quitar esta chincheta
+                    <Trash2 size={13} />
+                    Quitar chincheta
                   </button>
                 </div>
               </Popup>
@@ -921,10 +914,7 @@ export const MapView = () => {
             className="w-10 h-10 shrink-0 flex items-center justify-center text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
             title="Cerrar ruta"
           >
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="18" y1="6" x2="6" y2="18"></line>
-              <line x1="6" y1="6" x2="18" y2="18"></line>
-            </svg>
+            <X size={16} />
           </button>
         </div>
       )}
