@@ -161,7 +161,17 @@ export const useAppStore = create<AppState>((set, get) => ({
   })(),
   addPinnedLocation: (lat, lon, label) => {
     const pins = get().pinnedLocations
-    const nextNum = pins.length + 1
+    const usedNumbers = new Set<number>()
+    for (const pin of pins) {
+      const match = pin.label.match(/^Chincheta\s+(\d+)$/i)
+      if (match) {
+        usedNumbers.add(parseInt(match[1], 10))
+      }
+    }
+    let nextNum = 1
+    while (usedNumbers.has(nextNum)) {
+      nextNum++
+    }
     const newPin: PinnedLocation = {
       id: `pin-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       lat,

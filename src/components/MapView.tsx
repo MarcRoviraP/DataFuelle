@@ -647,9 +647,14 @@ export const MapView = () => {
   const [activeLayer] = useState<string>(() => {
     try {
       const stored = localStorage.getItem('datafuelle_map_layer')
-      if (stored) return stored
+      if (stored === 'Callejero') return 'Estándar'
+      if (stored === 'Oscuro' || stored === 'Modo noche') return 'Noche'
+      if (stored === 'Satélite híbrido') return 'Satélite'
+      if (stored === 'Estándar' || stored === 'Noche' || stored === 'Satélite') {
+        return stored
+      }
     } catch {}
-    return 'Callejero'
+    return 'Estándar'
   })
 
   return (
@@ -665,13 +670,13 @@ export const MapView = () => {
         <MapResizer />
         <ZoomControl position="bottomright" />
         <LayersControl position="topright">
-          <BaseLayer checked={activeLayer === 'Callejero'} name="Callejero">
+          <BaseLayer checked={activeLayer === 'Estándar'} name="Estándar">
             <TileLayer
               attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
               url={`https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png${cartoKeyParam}`}
             />
           </BaseLayer>
-          <BaseLayer checked={activeLayer === 'Oscuro'} name="Oscuro">
+          <BaseLayer checked={activeLayer === 'Noche'} name="Noche">
             <TileLayer
               attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
               url={`https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png${cartoKeyParam}`}
@@ -1085,7 +1090,7 @@ export const MapView = () => {
                       fontWeight: 700,
                       cursor: 'pointer',
                     }}
-                    className="flex lg:hidden"
+                    className="flex xl:hidden"
                   >
                     📋 Ver en lista
                   </button>
@@ -1097,7 +1102,7 @@ export const MapView = () => {
 
       {routeCoordinates && routeInfo && (
         <div 
-          className="absolute top-20 left-4 right-4 sm:right-auto lg:top-4 z-[999] bg-slate-900/90 backdrop-blur-xl border border-slate-700/50 rounded-2xl p-4 shadow-2xl text-white flex flex-col gap-3 sm:min-w-[240px] animate-fade-in"
+          className="absolute top-20 left-4 right-4 sm:right-auto xl:top-20 xl:left-4 z-[999] bg-slate-900/90 backdrop-blur-xl border border-slate-700/50 rounded-2xl p-4 shadow-2xl text-white flex flex-col gap-3 sm:min-w-[240px] animate-fade-in"
           style={{ pointerEvents: 'auto' }}
         >
           <div className="flex justify-between items-start gap-4">

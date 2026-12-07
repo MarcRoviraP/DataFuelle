@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useState } from 'react'
 import { Sidebar } from './components/Sidebar'
 import { StationList } from './components/StationList'
 import { MapView } from './components/MapView'
+import { MapQuickBar } from './components/MapQuickBar'
 import { useAppStore } from './store/useAppStore'
 import { Map as MapIcon, List } from 'lucide-react'
 import { Menu } from 'lucide-react'
@@ -16,14 +17,11 @@ function App() {
     isSidebarOpen, 
     setIsSidebarOpen, 
     setCurrentLocation, 
-    selectedFuelTypeId, 
-    fuelTypes,
     viewMode,
     setViewMode,
     isAuthScreenOpen,
     isListExpanded
   } = useAppStore()
-  const selectedFuelName = fuelTypes.find(f => f.idFuelType === selectedFuelTypeId)?.fuelTypeName || 'Combustible'
 
   useEffect(() => {
     const handleLocationChange = () => {
@@ -85,7 +83,7 @@ function App() {
           type="button"
           onClick={() => setIsSidebarOpen(true)}
           aria-label="Abrir filtros y búsqueda"
-          className="lg:hidden fixed top-4 left-4 z-[1000] w-11 h-11 flex items-center justify-center bg-white/90 backdrop-blur-xl border border-slate-200/80 rounded-2xl shadow-xl text-slate-700 hover:bg-white transition-all active:scale-95"
+          className="xl:hidden fixed top-4 left-4 z-[1000] w-11 h-11 flex items-center justify-center bg-white/95 backdrop-blur-xl border border-slate-200/90 rounded-2xl shadow-xl text-slate-700 hover:bg-white transition-all active:scale-95"
         >
           <Menu size={22} />
         </button>
@@ -97,15 +95,15 @@ function App() {
         </Suspense>
       )}
       
-      {/* Filters Drawer (Mobile) / Sidebar (Desktop) */}
-      <div className={`fixed inset-0 z-[2000] lg:relative lg:z-10 transition-transform duration-300 transform ${
-        isSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+      {/* Filters Drawer (< xl) / Sidebar (Desktop >= xl) */}
+      <div className={`fixed inset-0 z-[2000] xl:relative xl:z-10 transition-transform duration-300 transform ${
+        isSidebarOpen ? 'translate-x-0' : '-translate-x-full xl:translate-x-0'
       }`}>
         <div 
-          className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm lg:hidden shadow-2xl" 
+          className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm xl:hidden shadow-2xl" 
           onClick={() => setIsSidebarOpen(false)}
         />
-        <div className="relative h-full flex shrink-0 w-[min(85vw,320px)] sm:w-[380px] lg:w-auto shadow-2xl lg:shadow-none bg-white">
+        <div className="relative h-full flex shrink-0 w-[min(85vw,320px)] sm:w-[380px] xl:w-auto shadow-2xl xl:shadow-none bg-white">
           <Sidebar />
         </div>
       </div>
@@ -127,14 +125,7 @@ function App() {
           isListExpanded ? 'xl:hidden' : 'xl:flex'
         }`}>
           <MapView />
-          
-          <div className="absolute bottom-4 left-4 lg:top-4 lg:bottom-auto lg:left-8 z-[400] h-11 flex items-center bg-white/90 backdrop-blur-md px-3.5 md:px-5 rounded-full shadow-xl border border-slate-200/70 pointer-events-none max-w-[calc(100%-92px)] lg:max-w-none">
-            <p className="text-[11px] md:text-sm font-black text-slate-700 uppercase tracking-wider flex items-center gap-2 whitespace-nowrap truncate">
-              <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse ring-4 ring-green-100 shrink-0" />
-              <span className="hidden sm:inline">Precios de</span>
-              <span className="truncate">{selectedFuelName}</span>
-            </p>
-          </div>
+          <MapQuickBar />
         </section>
 
         {/* Bottom Navigation for Mobile */}

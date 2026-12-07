@@ -79,10 +79,16 @@
   margin-right: 16px !important;
 }
 
-/* Align Leaflet top-right controls with mobile top bar (top-4 / right-4) */
+/* Position Leaflet top-right Layers control below search bar on < xl, top-right on >= xl */
 .leaflet-top.leaflet-right .leaflet-control-layers {
-  margin-top: 16px !important;
+  margin-top: 72px !important;
   margin-right: 16px !important;
+}
+
+@media (min-width: 1280px) {
+  .leaflet-top.leaflet-right .leaflet-control-layers {
+    margin-top: 16px !important;
+  }
 }
 
 /* --- CUSTOM LAYER VIEW (Glassmorphism) --- */

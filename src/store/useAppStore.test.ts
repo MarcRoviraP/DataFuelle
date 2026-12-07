@@ -230,5 +230,29 @@ describe('useAppStore - cost estimation and smart profitability sorting', () => 
     expect(homeMatch?.anchorLabel).toBe('Casa (200km)')
     expect(homeMatch?.distancia).toBeLessThan(5)
   })
+
+  it('assigns unique pin labels without duplicates after removing an intermediate pin', () => {
+    const fetchSpy = vi.spyOn(useAppStore.getState(), 'fetchStations').mockResolvedValue()
+    useAppStore.setState({ pinnedLocations: [] })
+
+    useAppStore.getState().addPinnedLocation(40.1, -3.1)
+    useAppStore.getState().addPinnedLocation(40.2, -3.2)
+    useAppStore.getState().addPinnedLocation(40.3, -3.3)
+
+    const initialPins = useAppStore.getState().pinnedLocations
+    expect(initialPins.map(p => p.label)).toEqual(['Chincheta 1', 'Chincheta 2', 'Chincheta 3'])
+
+    // Remove Chincheta 2 while Chincheta 3 still exists
+    useAppStore.getState().removePinnedLocation(initialPins[1].id)
+    expect(useAppStore.getState().pinnedLocations.map(p => p.label)).toEqual(['Chincheta 1', 'Chincheta 3'])
+
+    // Adding a new pin should pick the lowest unused number (2), never duplicating 3
+    useAppStore.getState().addPinnedLocation(40.4, -3.4)
+    const finalLabels = useAppStore.getState().pinnedLocations.map(p => p.label)
+    expect(finalLabels).toEqual(['Chincheta 1', 'Chincheta 3', 'Chincheta 2'])
+    expect(new Set(finalLabels).size).toBe(finalLabels.length)
+
+    fetchSpy.mockRestore()
+  })
 })
 

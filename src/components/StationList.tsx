@@ -51,7 +51,7 @@ export const StationList = () => {
 
   return (
     <div className="flex flex-col h-full bg-slate-50 border-r border-slate-200">
-      <div className="p-4 pl-[72px] lg:pl-4 min-h-[72px] bg-white border-b border-slate-200 sticky top-0 z-10 flex items-center justify-between shadow-sm">
+      <div className="p-4 pl-[72px] xl:pl-4 min-h-[72px] bg-white border-b border-slate-200 sticky top-0 z-10 flex items-center justify-between shadow-sm">
         <h2 className="font-bold text-slate-800 flex items-center gap-2">
           Estaciones
           <span className="bg-blue-100 text-blue-700 text-xs px-2 py-0.5 rounded-full font-semibold">
