@@ -305,6 +305,59 @@ const MarkerOpener = ({
   return null
 }
 
+// Keep Leaflet viewport synced whenever container resizes or transitions hidden -> visible
+const MapResizer = () => {
+  const map = useMap()
+  const viewMode = useAppStore(state => state.viewMode)
+  const isListExpanded = useAppStore(state => state.isListExpanded)
+
+  useEffect(() => {
+    const container = map.getContainer()
+    let rafId: number | null = null
+
+    const scheduleInvalidate = () => {
+      if (rafId !== null) cancelAnimationFrame(rafId)
+      rafId = requestAnimationFrame(() => {
+        rafId = null
+        if (container.clientWidth > 0 && container.clientHeight > 0) {
+          map.invalidateSize({ animate: false })
+        }
+      })
+    }
+
+    scheduleInvalidate()
+
+    const observer = new ResizeObserver(scheduleInvalidate)
+    observer.observe(container)
+
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId)
+      observer.disconnect()
+    }
+  }, [map])
+
+  useEffect(() => {
+    const container = map.getContainer()
+    let raf1: number | null = null
+    let raf2: number | null = null
+
+    raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        if (container.clientWidth > 0 && container.clientHeight > 0) {
+          map.invalidateSize({ animate: false })
+        }
+      })
+    })
+
+    return () => {
+      if (raf1 !== null) cancelAnimationFrame(raf1)
+      if (raf2 !== null) cancelAnimationFrame(raf2)
+    }
+  }, [map, viewMode, isListExpanded])
+
+  return null
+}
+
 const LocateMeButton = () => {
   const map = useMap()
   const { setCurrentLocation } = useAppStore()
@@ -609,6 +662,7 @@ export const MapView = () => {
         zoomControl={false}
         preferCanvas={true} // High-performance graphics: uses Canvas instead of SVG for paths/circles
       >
+        <MapResizer />
         <ZoomControl position="bottomright" />
         <LayersControl position="topright">
           <BaseLayer checked={activeLayer === 'Callejero'} name="Callejero">
