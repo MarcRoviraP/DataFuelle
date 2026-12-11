@@ -3,6 +3,7 @@ import type { Station, FuelType } from '../services/api'
 import { fetchStationsByRadius, fetchRecentPriceChanges, fetchStationsByProvinceOrMunicipality } from '../services/api'
 import type { User } from '@supabase/supabase-js'
 import { calculateDistance } from '../utils/geo'
+import { calculateSavingVsNearest, calculateStationCosts } from '../utils/fuelCost'
 import { supabase } from '../services/supabaseClient'
 
 let syncTimeout: any = null
@@ -716,17 +717,18 @@ export const useAppStore = create<AppState>((set, get) => ({
 
     const liters = refuelLiters > 0 ? refuelLiters : 35
     const consumption = vehicleConsumption > 0 ? vehicleConsumption : 6.5
-    const tripMultiplier = isRoundTrip ? 2 : 1
 
     let filtered = stations.map(s => {
       const discount = stationDiscounts.get(s.idEstacion) || 0
       const newPrecio = (s.precioBase || 0) - discount
       const dist = s.distancia || 0
-      const tripDistance = dist * tripMultiplier
-      const travelLiters = tripDistance * (consumption / 100)
-      const travelCost = Number((travelLiters * newPrecio).toFixed(2))
-      const refuelCost = Number((liters * newPrecio).toFixed(2))
-      const estimatedCost = Number((refuelCost + travelCost).toFixed(2))
+      const { travelCost, refuelCost, estimatedCost } = calculateStationCosts(
+        newPrecio,
+        dist,
+        liters,
+        consumption,
+        isRoundTrip
+      )
       
       const existing = currentFilteredMap.get(s.idEstacion)
       if (
@@ -827,7 +829,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       const isBest = s.estimatedCost !== undefined && s.estimatedCost > 0 && s.estimatedCost === minEstimatedCost
       let savingsVsNearest: number | undefined
       if (nearestStation && nearestStation.estimatedCost !== undefined && s.estimatedCost !== undefined) {
-        savingsVsNearest = Number((nearestStation.estimatedCost - s.estimatedCost).toFixed(2))
+        savingsVsNearest = calculateSavingVsNearest(nearestStation.estimatedCost, s.estimatedCost)
       }
       return {
         ...s,
