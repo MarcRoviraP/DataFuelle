@@ -69,12 +69,15 @@ const makeStations = (fuelCode: string): NormalizedStationRecord[] => {
 };
 
 describe('GET /api/health', () => {
-  it('returns 200 ok with JSON and open CORS', async () => {
+  it('returns 200 with JSON, open CORS, and freshness status', async () => {
     const res = await healthHandler({ httpMethod: 'GET' });
     expect(res.statusCode).toBe(200);
     expect(res.headers['Content-Type']).toContain('application/json');
     expect(res.headers['Access-Control-Allow-Origin']).toBe('*');
-    expect(JSON.parse(res.body)).toEqual({ status: 'ok' });
+    const body = JSON.parse(res.body);
+    expect(['ok', 'degraded']).toContain(body.status);
+    expect(body).toHaveProperty('prices_updated_at');
+    expect(body).toHaveProperty('prices_age_hours');
   });
 });
 

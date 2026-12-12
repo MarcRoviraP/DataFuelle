@@ -63,17 +63,19 @@ export const handler = async (_event: any) => {
 
     const recordedAt = new Date().toISOString();
     const CHUNK_SIZE = 500;
+    const CONCURRENCY = 4;
     let totalInsertedHistory = 0;
     let totalSkippedHistory = 0;
     let stationsUpdated = 0;
 
-    // 3. Process in chunks
+    const chunks = [];
     for (let i = 0; i < stationsList.length; i += CHUNK_SIZE) {
-      const chunkNum = Math.floor(i / CHUNK_SIZE) + 1;
-      const totalChunks = Math.ceil(stationsList.length / CHUNK_SIZE);
-      console.log(`  -> Chunk ${chunkNum}/${totalChunks}...`);
+      chunks.push(stationsList.slice(i, i + CHUNK_SIZE));
+    }
 
-      const chunk = stationsList.slice(i, i + CHUNK_SIZE);
+    const processChunk = async (chunk: typeof stationsList, chunkNum: number) => {
+      console.log(`  -> Chunk ${chunkNum}/${chunks.length}...`);
+
       const chunkStationIds = chunk.map((s: any) => parseInt(s.IDEESS)).filter(Boolean);
 
       // Get latest known prices from `stations` (1 row per station, never hits PostgREST 1000-row limit
@@ -85,7 +87,7 @@ export const handler = async (_event: any) => {
 
       if (fetchError) {
         console.error(`  ❌ Error fetching current station prices for chunk ${chunkNum}:`, fetchError.message);
-        continue;
+        return;
       }
 
       // Build map of last known prices per station
@@ -166,6 +168,12 @@ export const handler = async (_event: any) => {
           totalInsertedHistory += pricesToInsert.length;
         }
       }
+    };
+
+    // 3. Process in parallel batches to stay well within Netlify's scheduled function timeout
+    for (let i = 0; i < chunks.length; i += CONCURRENCY) {
+      const batch = chunks.slice(i, i + CONCURRENCY);
+      await Promise.all(batch.map((chunk, offset) => processChunk(chunk, i + offset + 1)));
     }
 
     const duration = ((Date.now() - startTime) / 1000).toFixed(2);
