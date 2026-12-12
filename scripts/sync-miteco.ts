@@ -217,8 +217,10 @@ export async function runSync(): Promise<{
 
 runSync().catch((error: unknown) => {
   if (error instanceof MitecoApiError) {
+    const cause = error.cause as { code?: string; message?: string; cause?: { code?: string; message?: string } } | undefined;
+    const detail = cause?.cause?.code || cause?.code || cause?.message || '';
     console.error(
-      `[sync-miteco] MITECO failure (${error.kind}): ${error.message}. Preserving existing stored data.`
+      `[sync-miteco] MITECO failure (${error.kind}): ${error.message}${detail ? ` [cause: ${detail}]` : ''}. Preserving existing stored data.`
     );
   } else {
     console.error(
