@@ -29,9 +29,21 @@ jobs:
       - name: Install dependencies
         run: npm ci --omit=dev
 
+      - name: Download MITECO prices snapshot (IPv4 + HTTP/1.1)
+        run: |
+          curl -4 --http1.1 --compressed --fail --show-error --silent \
+            --retry 3 --retry-delay 5 --retry-all-errors \
+            --connect-timeout 20 --max-time 60 \
+            -H "Accept: application/json" \
+            -H "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36" \
+            -o /tmp/miteco.json \
+            "https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes/EstacionesTerrestres/"
+          ls -lh /tmp/miteco.json
+
       - name: Run MITECO price sync
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          MITECO_LOCAL_FILE: /tmp/miteco.json
         run: node --experimental-strip-types scripts/sync-miteco.ts

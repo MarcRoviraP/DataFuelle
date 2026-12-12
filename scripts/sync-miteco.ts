@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { createClient } from '@supabase/supabase-js';
 import {
   extractFuelPrices,
@@ -6,6 +7,7 @@ import {
   parseMitecoDecimal,
   resolveMitecoBaseUrl,
   type MitecoStationRaw,
+  type MitecoStationsEnvelope,
 } from '../src/services/mitecoClient.ts';
 
 const SUPABASE_URL = process.env.SUPABASE_URL || '';
@@ -34,19 +36,39 @@ export async function runSync(): Promise<{
     );
   }
 
-  const mitecoBaseUrl = resolveMitecoBaseUrl();
-  console.log(`[sync-miteco] Fetching from MITECO API (${mitecoBaseUrl})...`);
+  const localFile = process.env.MITECO_LOCAL_FILE?.trim();
+  let stationsList: MitecoStationRaw[];
+  let fecha: string | null = null;
 
-  const { stations: stationsList, fecha } = await fetchAllStations({
-    baseUrl: mitecoBaseUrl,
-    timeoutMs: 25000,
-    maxRetries: 3,
-    baseDelayMs: 1000,
-    minStations: MIN_EXPECTED_STATIONS,
-    headers: {
-      'User-Agent': 'Mozilla/5.0 (compatible; DataFuelle-Sync/1.0)',
-    },
-  });
+  if (localFile) {
+    console.log(`[sync-miteco] Loading MITECO snapshot from ${localFile}...`);
+    const raw = await readFile(localFile, 'utf8');
+    const parsed = JSON.parse(raw) as Partial<MitecoStationsEnvelope>;
+    if (!Array.isArray(parsed.ListaEESSPrecio) || parsed.ListaEESSPrecio.length < MIN_EXPECTED_STATIONS) {
+      throw new MitecoApiError(
+        'empty_response',
+        `Local MITECO file has invalid or incomplete dataset (${Array.isArray(parsed.ListaEESSPrecio) ? parsed.ListaEESSPrecio.length : 0} stations)`
+      );
+    }
+    stationsList = parsed.ListaEESSPrecio;
+    fecha = typeof parsed.Fecha === 'string' && parsed.Fecha.trim() ? parsed.Fecha.trim() : null;
+  } else {
+    const mitecoBaseUrl = resolveMitecoBaseUrl();
+    console.log(`[sync-miteco] Fetching from MITECO API (${mitecoBaseUrl})...`);
+
+    const result = await fetchAllStations({
+      baseUrl: mitecoBaseUrl,
+      timeoutMs: 25000,
+      maxRetries: 3,
+      baseDelayMs: 1000,
+      minStations: MIN_EXPECTED_STATIONS,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (compatible; DataFuelle-Sync/1.0)',
+      },
+    });
+    stationsList = result.stations;
+    fecha = result.fecha;
+  }
 
   console.log(
     `[sync-miteco] Received ${stationsList.length} stations from MITECO (Fecha: ${fecha ?? 'N/A'})`
